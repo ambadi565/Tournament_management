@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}{{ team.name }}{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('team_list') }}">All teams</a>
+<h1 class="with-logo">{{ m.logo(team.name, team.colour, team.logo) }}{{ team.name }}</h1>
+<form method="post" enctype="multipart/form-data" class="form medium">
+  {{ m.team_fields(form, captain, colours, used, false) }}
+  <button class="btn">Save team</button>
+</form>
+<form method="post" action="{{ url_for('team_delete', team_id=team.id) }}" data-confirm="Remove {{ team.name }}, its captain and their login?" class="medium after-form">
+  <button class="btn line danger-text">Remove this team</button>
+</form>
+{% endblock %}

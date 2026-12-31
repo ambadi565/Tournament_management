@@ -1,46 +1,33 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tournament Management</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ tournament.name }}{% endblock %}</title>
+<link rel="icon" href="{{ url_for('static', filename='icon.svg') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script src="{{ url_for('static', filename='forms.js') }}" defer></script>
 </head>
 <body>
-    <header>
-        <nav class="nav">
-            <div class="nav-brand">Tournament Manager</div>
-            <div class="nav-links">
-                {% if session.get('username') %}
-                    <a href="{{ url_for('dashboard') }}">Dashboard</a>
-                    <a href="{{ url_for('player_list') }}">Players</a>
-                    <a href="{{ url_for('team_list') }}">Teams</a>
-                    <a href="{{ url_for('auction_view') }}">Auction</a>
-                    <a href="{{ url_for('match_list') }}">Matches</a>
-                    <a href="{{ url_for('standings_view') }}">Standings</a>
-                    <a href="{{ url_for('reports_view') }}">Reports</a>
-                    <span class="user-pill">{{ session.get('username') }} ({{ session.get('role') }})</span>
-                    <a href="{{ url_for('logout') }}" class="btn-logout">Logout</a>
-                {% else %}
-                    <a href="{{ url_for('login') }}">Login</a>
-                    <a href="{{ url_for('register') }}">Register</a>
-                {% endif %}
-            </div>
-        </nav>
-    </header>
-
-    <main class="main">
-        {% with messages = get_flashed_messages(with_categories=true) %}
-            {% if messages %}
-                <div class="flash-container">
-                    {% for category, message in messages %}
-                        <div class="flash flash-{{ category }}">{{ message }}</div>
-                    {% endfor %}
-                </div>
-            {% endif %}
-        {% endwith %}
-
-        {% block content %}{% endblock %}
-    </main>
+<header class="top">
+  <div class="wrap">
+    <a class="name" href="{{ url_for('index') }}">{{ tournament.name }}</a>
+    {% if user %}<form method="post" action="{{ url_for('logout') }}"><button class="quiet">Log out<span class="wide-only"> {{ user.username }}</span></button></form>
+    {% elif request.endpoint != 'login' %}<a class="quiet" href="{{ url_for('login') }}">Log in</a>{% endif %}
+  </div>
+  <nav class="wrap tabs" aria-label="Main">
+    {% set links = [('setup', 'Setup'), ('team_list', 'Teams'), ('player_list', 'Players'), ('control', 'Auction')] if user and user.role == 'admin'
+       else [('bid', 'Bid')] if user else [('follow', 'Live')] %}
+    {% for page, label in links + [('squads', 'Squads'), ('match_list', 'Matches')] %}
+    <a href="{{ url_for(page) }}"{% if request.endpoint == page or (page == 'team_list' and request.endpoint == 'team_edit') or (page == 'player_list' and request.endpoint in ('player_edit', 'player_import')) %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+</header>
+<main class="page wrap">
+  {% for kind, message in get_flashed_messages(with_categories=true) %}
+  <p class="notice {{ kind }}" role="{{ 'alert' if kind == 'error' else 'status' }}">{{ message }}</p>
+  {% endfor %}
+  {% block content %}{% endblock %}
+</main>
 </body>
 </html>

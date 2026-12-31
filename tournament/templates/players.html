@@ -1,76 +1,43 @@
 {% extends "base.html" %}
-
+{% import "_macros.html" as m with context %}
+{% block title %}Players, {{ tournament.name }}{% endblock %}
 {% block content %}
-<div class="panel">
-    <h2>Player Management</h2>
-    <p>Directory of registered tournament players, auction status, and assignments.</p>
-</div>
-
-{% if session.get('role') == 'admin' %}
-<div class="card">
-    <h3>Register New Player (Admin Only)</h3>
-    <form action="{{ url_for('player_add') }}" method="POST" class="form inline-form">
-        <div class="form-group">
-            <label for="name">Player Name</label>
-            <input type="text" id="name" name="name" required placeholder="e.g. Virat Sharma">
-        </div>
-        <div class="form-group">
-            <label for="role">Role</label>
-            <select id="role" name="role" required>
-                <option value="Batsman">Batsman</option>
-                <option value="Bowler">Bowler</option>
-                <option value="All-Rounder">All-Rounder</option>
-                <option value="Wicket-Keeper">Wicket-Keeper</option>
-            </select>
-        </div>
-        <div class="form-group">
-            <label for="base_price">Base Price ($)</label>
-            <input type="number" id="base_price" name="base_price" min="1" required placeholder="e.g. 50">
-        </div>
-        <button type="submit" class="button">Add Player</button>
-    </form>
-</div>
+<div class="head"><h1>Players</h1><a class="btn" href="#add">Add players</a></div>
+{% if problems %}
+<div class="notice error" role="alert"><p>These rows were not added:</p><ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
 {% endif %}
+{% if players %}
+{% for position, code in positions.items() %}
+{% set group = players|selectattr('position', 'equalto', position)|list %}
+{% if group %}
+<h2 class="group">{{ position }}s <span class="muted">{{ code }}, {{ group|length }}</span></h2>
+<ul class="list">
+  {% for p in group %}
+  <li>{{ m.face(p, p.team_colour or '#5d606b') }}
+    <div class="grow"><b>{{ p.name }}</b><span>{% if p.college %}{{ p.college }}. {% endif %}{{ m.stats(p) }}</span></div>
+    {% if p.status == 'sold' %}<span class="tag sold">{{ p.team }}, {{ '{:,}'.format(p.price) }}</span>
+    {% elif p.status == 'unsold' %}<span class="tag">Unsold</span>
+    {% else %}<span class="tag">Base {{ '{:,}'.format(p.base_price) }}</span>{% endif %}
+    <a class="btn line" href="{{ url_for('player_edit', player_id=p.id) }}">Edit<span class="hide"> {{ p.name }}</span></a></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endfor %}
+{% else %}<p class="empty">No players yet. Captains don't go here: they belong to their team already.</p>{% endif %}
 
-<div class="card">
-    <h3>All Players</h3>
-    <table class="table">
-        <thead>
-            <tr>
-                <th>#</th>
-                <th>ID</th>
-                <th>Name</th>
-                <th>Role</th>
-                <th>Base Price</th>
-                <th>Sold To</th>
-                <th>Sale Price</th>
-                <th>Sold At</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for p in players %}
-            <tr>
-                <td>{{ loop.index }}</td>
-                <td>{{ p[0] }}</td>
-                <td><strong>{{ p[1] }}</strong></td>
-                <td>{{ p[2] }}</td>
-                <td>${{ p[3] }}</td>
-                <td>
-                    {% if p[4] %}
-                        <span class="badge badge-sold">{{ p[4] }}</span>
-                    {% else %}
-                        <span class="badge badge-unsold">Unsold</span>
-                    {% endif %}
-                </td>
-                <td>{% if p[5] %}${{ p[5] }}{% else %}-{% endif %}</td>
-                <td>{{ p[6] or '-' }}</td>
-            </tr>
-            {% else %}
-            <tr>
-                <td colspan="8" class="text-center">No players registered yet.</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+<div class="split" id="add">
+  <section><h2>Add from a spreadsheet</h2>
+    <p>In Excel or Google Sheets, save or download the sheet as CSV. It needs the headings <b>name</b> and <b>position</b>. The others are optional. Write positions as {{ positions.values()|join(', ') }}. <a href="{{ url_for('player_sample') }}">Download an example</a>.</p>
+    <form method="post" action="{{ url_for('player_import') }}" enctype="multipart/form-data" class="form">
+      <label>CSV file<input type="file" name="file" accept=".csv,text/csv" required></label>
+      <button class="btn">Add players from file</button>
+    </form>
+  </section>
+  <section><h2>Add one player</h2>
+    <form method="post" action="{{ url_for('player_list') }}" enctype="multipart/form-data" class="form">
+      {{ m.person_fields(form) }}
+      <button class="btn">Add player</button>
+    </form>
+  </section>
 </div>
 {% endblock %}

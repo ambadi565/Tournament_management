@@ -29,28 +29,28 @@ def get_default_config() -> dict[str, Any]:
         dict[str, Any]: Default configuration key-value mapping.
     """
     # [Concept: Data types] dict demonstration
-    return {"version": "1.0.0", "max_teams": 8, "default_purse": 1000}
+    return {"version": "1.0.0", "max_teams": 12, "default_purse": 10000}
 
 
 # [Concept: Functions] Function Type 4: Arguments, with return value
 # [Concept: Strings] strip(), title(), upper(), split(), join(), f-strings, .format()
 def format_currency(n: Union[int, float]) -> str:
-    """Format a numeric value into a stylized currency string.
+    """Format an amount of auction points, such as '1,200 points'.
 
     Args:
         n: Numeric amount.
 
     Returns:
-        str: Formatted currency representation.
+        str: The amount with thousands separators.
     """
     # [Concept: Operators] arithmetic and relational operators
     if n is None:  # [Concept: Operators] identity operator (is None)
-        return "$0"
+        return "0 points"
     amount: float = float(n)
     if amount < 0:
-        return f"-${abs(amount):,.0f}"
+        return f"-{abs(amount):,.0f} points"
     # Demonstration of f-strings and .format()
-    formatted = "${:,.0f}".format(amount)
+    formatted = "{:,.0f} points".format(amount)
     return f"{formatted}"
 
 

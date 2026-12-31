@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Squads, {{ tournament.name }}{% endblock %}
+{% block content %}
+<div class="head"><h1>Squads</h1>{% if teams %}<span class="row">
+  {% if user and user.role == 'admin' %}<a class="btn line" href="{{ url_for('download', kind='squads') }}">Download for Excel</a>{% endif %}
+  <button class="btn" type="button" data-print>Print or save as PDF</button></span>{% endif %}</div>
+<div class="squads">
+  {% for t in teams %}
+  <section class="squad" style="--c:{{ t.colour }}">
+    <header>{{ m.logo(t.name, t.colour, t.logo) }}<div><h2>{{ t.name }}</h2>
+      <p class="muted">{{ t.size }} player{{ '' if t.size == 1 else 's' }}, {{ '{:,}'.format(t.players|sum(attribute='price')) }} spent, {{ '{:,}'.format(t.purse) }} left</p></div></header>
+    <p class="makeup">{% for p, code in positions.items() %}{% set n = t.players|selectattr('position', 'equalto', p)|list|length %}<span{% if not n %} class="muted"{% endif %}><abbr title="{{ p }}">{{ code }}</abbr> {{ n }}</span>{% endfor %}</p>
+    <ul>{% for p in t.players %}<li><span><b>{{ p.name }}</b> <span class="muted">{{ p.position }}{% if p.college %}, {{ p.college }}{% endif %}</span></span><b>{{ 'Captain' if p.status == 'captain' else '{:,}'.format(p.price) }}</b></li>{% endfor %}</ul>
+  </section>
+  {% else %}<p class="empty">Teams appear here once the manager adds them.</p>{% endfor %}
+</div>
+{% endblock %}

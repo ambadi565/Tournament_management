@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Setup, {{ tournament.name }}{% endblock %}
+{% block content %}
+{% set started = live.state != 'idle' or live.round > 1 or counts.sold or counts.unsold %}
+<h1>Setup</h1>
+<ol class="todo">
+  <li class="{{ 'done' if team_count >= 2 }}"><div><b>Teams</b><span>{{ team_count }} added{% if team_count < 2 %}. You need at least 2{% endif %}</span></div><a class="btn line" href="{{ url_for('team_list') }}">{{ 'See teams' if team_count >= 2 else 'Add teams' }}</a></li>
+  <li class="{{ 'done' if counts.total }}"><div><b>Players</b><span>{{ counts.total }} added</span></div><a class="btn line" href="{{ url_for('player_list') }}">{{ 'See players' if counts.total else 'Add players' }}</a></li>
+  <li class="{{ 'done' if counts.total and not counts.waiting and not counts.unsold }}"><div><b>Auction</b><span>{{ counts.sold }} of {{ counts.total }} sold</span></div>
+    <span class="row"><a class="btn line" href="{{ url_for('screen') }}" target="_blank">Open big screen</a>
+    {% if team_count >= 2 and counts.total %}<a class="btn" href="{{ url_for('control') }}">Run the auction</a>{% endif %}</span></li>
+</ol>
+
+<h2>Settings</h2>
+<form method="post" class="form medium">
+  <label>Tournament name<input name="name" required maxlength="80" value="{{ values.name }}"></label>
+  <div class="two">
+    <label>Venue<input name="venue" maxlength="80" value="{{ values.venue }}"></label>
+    <label>Auction date<input name="event_date" type="date" value="{{ values.event_date }}"></label>
+    <label>Time for the first bid, in seconds<input name="first_seconds" type="number" min="3" max="600" required value="{{ values.first_seconds }}"></label>
+    <label>Time after each bid, in seconds<input name="bid_seconds" type="number" min="3" max="600" required value="{{ values.bid_seconds }}"></label>
+    {% for key, label in [('purse', 'Budget per team'), ('base_price', 'Usual base price'), ('min_squad', 'Smallest squad, with captain'), ('max_squad', 'Largest squad, with captain')] %}
+    <label>{{ label }}<input name="{{ key }}" type="number" min="1" required value="{{ values[key] }}"{% if started %} readonly{% endif %}></label>
+    {% endfor %}
+  </div>
+  {% if started %}<p class="muted">Budget, base price and squad sizes are fixed now that the auction has started.</p>{% endif %}
+  <button class="btn">Save settings</button>
+</form>
+
+{% if started %}
+<h2>Start the auction again</h2>
+<form method="post" action="{{ url_for('setup_reset') }}" class="form medium">
+  <p>Use this after a practice run. Every sale and bid is erased and all budgets are refilled. Teams, captains and players stay. This can't be undone.</p>
+  <label>Type reset to confirm<input name="word" autocapitalize="none" autocomplete="off" required pattern="[Rr][Ee][Ss][Ee][Tt]"></label>
+  <button class="btn danger">Erase all sales</button>
+</form>
+{% endif %}
+{% endblock %}

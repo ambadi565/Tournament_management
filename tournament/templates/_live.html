@@ -1,0 +1,6 @@
+{# The live area. static/live.js draws it from the state below and keeps it current. #}
+<div id="live" data-page="{{ kind }}" data-team="{{ team_id|default('') }}" data-address="{{ address|default('') }}"></div>
+<p id="toast" class="toast" role="status" hidden></p>
+<noscript><p class="notice error">Turn on JavaScript to follow the auction.</p></noscript>
+<script type="application/json" id="state">{{ state|tojson }}</script>
+<script src="{{ url_for('static', filename='live.js') }}" defer></script>

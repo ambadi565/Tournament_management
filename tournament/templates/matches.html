@@ -1,73 +1,42 @@
 {% extends "base.html" %}
-
+{% import "_macros.html" as m with context %}
+{% block title %}Matches, {{ tournament.name }}{% endblock %}
+{% set boss = user and user.role == 'admin' %}
+{% macro score_form(g, label) %}
+<form method="post" action="{{ url_for('match_score', match_id=g.id) }}" class="score">
+  <input name="score1" type="number" min="0" max="99" required inputmode="numeric" aria-label="Goals for {{ g.team1 }}"{% if g.played %} value="{{ g.score1 }}"{% endif %}>
+  <input name="score2" type="number" min="0" max="99" required inputmode="numeric" aria-label="Goals for {{ g.team2 }}"{% if g.played %} value="{{ g.score2 }}"{% endif %}>
+  <button class="btn line">{{ label }}</button>
+  {% if g.played %}<button class="btn line danger-text" name="remove" value="1" formnovalidate>Remove score</button>{% endif %}
+</form>
+{% endmacro %}
 {% block content %}
-<div class="panel">
-    <h2>Match Fixtures & Results</h2>
-    <p>View tournament schedule and record completed fixture results.</p>
-</div>
+<div class="head"><h1>Points table</h1>{% if boss and table %}<a class="btn line" href="{{ url_for('download', kind='table') }}">Download for Excel</a>{% endif %}</div>
+{% if table %}
+<table class="league"><thead><tr><th>Team</th>
+  {% for short, long in [('P', 'Played'), ('W', 'Won'), ('D', 'Drawn'), ('L', 'Lost'), ('GF', 'Goals for'), ('GA', 'Goals against'), ('GD', 'Goal difference'), ('Pts', 'Points')] %}<th class="n{{ ' wide' if short in ('GF', 'GA') }}"><abbr title="{{ long }}">{{ short }}</abbr></th>{% endfor %}</tr></thead>
+  <tbody>{% for r in table %}<tr><td><span class="tm">{{ m.logo(r.team, r.colour, r.logo, 'small') }}<b>{{ r.team }}</b></span></td>
+    <td class="n">{{ r.played }}</td><td class="n">{{ r.won }}</td><td class="n">{{ r.drawn }}</td><td class="n">{{ r.lost }}</td><td class="n wide">{{ r.gf }}</td><td class="n wide">{{ r.ga }}</td><td class="n">{{ '+' if r.gd > 0 else '−' if r.gd < 0 }}{{ r.gd|abs }}</td><td class="n"><b>{{ r.points }}</b></td></tr>{% endfor %}</tbody></table>
+<p class="muted note">Win 3 points, draw 1. Level teams are split by goal difference, then goals scored.</p>
+{% else %}<p class="empty">The table appears once teams are added.</p>{% endif %}
 
-{% if session.get('role') == 'admin' %}
-<div class="card">
-    <h3>Generate Round-Robin Fixtures (Admin Only)</h3>
-    <p>Automatically generate all pairwise match pairings scheduled across consecutive days.</p>
-    <form action="{{ url_for('match_generate') }}" method="POST">
-        <button type="submit" class="button">Generate Fixture Schedule</button>
-    </form>
-</div>
+<div class="head"><h2>Fixtures</h2>{% if boss and not results and table|length > 1 %}
+  <form method="post" action="{{ url_for('match_generate') }}"{% if fixtures %} data-confirm="Make a new fixture list? The dates you changed will be lost."{% endif %}><button class="btn {{ 'line' if fixtures }}">{{ 'Make them again' if fixtures else 'Make fixtures' }}</button></form>{% endif %}</div>
+<ul class="list">
+  {% for g in fixtures %}
+  <li>{% if boss %}<form method="post" action="{{ url_for('match_date', match_id=g.id) }}" class="day"><input type="date" name="date" value="{{ g.match_date }}" required aria-label="Date of {{ g.team1 }} against {{ g.team2 }}" data-autosave><noscript><button class="btn line">Move</button></noscript></form>
+    {% else %}<time class="muted day" datetime="{{ g.match_date }}">{{ g.match_date }}</time>{% endif %}
+    <span class="grow versus"><b>{{ g.team1 }}</b> v <b>{{ g.team2 }}</b></span>{% if boss %}{{ score_form(g, 'Save score') }}{% endif %}</li>
+  {% else %}<li class="empty">{{ 'Every match has been played.' if results else 'No fixtures yet.' }}</li>{% endfor %}
+</ul>
+{% if results %}
+<h2>Results</h2>
+<ul class="list">
+  {% for g in results %}
+  <li><time class="muted day" datetime="{{ g.match_date }}">{{ g.match_date }}</time>
+    <span class="result"><b>{{ g.team1 }}</b><strong>{{ g.score1 }} - {{ g.score2 }}</strong><b>{{ g.team2 }}</b></span>
+    {% if boss %}<details class="correct"><summary>Correct</summary>{{ score_form(g, 'Save') }}</details>{% endif %}</li>
+  {% endfor %}
+</ul>
 {% endif %}
-
-<div class="card">
-    <h3>All Fixtures</h3>
-    <table class="table">
-        <thead>
-            <tr>
-                <th>#</th>
-                <th>Fixture</th>
-                <th>Scheduled Date</th>
-                <th>Status</th>
-                <th>Score</th>
-                <th>Action</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for m in matches %}
-            <tr>
-                <td>{{ loop.index }}</td>
-                <td><strong>{{ m[1] }}</strong> vs <strong>{{ m[2] }}</strong></td>
-                <td>{{ m[3] }}</td>
-                <td>
-                    {% if m[6] %}
-                        <span class="badge badge-sold">Completed</span>
-                    {% else %}
-                        <span class="badge badge-unsold">Upcoming</span>
-                    {% endif %}
-                </td>
-                <td>
-                    {% if m[6] %}
-                        <strong>{{ m[4] }} - {{ m[5] }}</strong>
-                    {% else %}
-                        -
-                    {% endif %}
-                </td>
-                <td>
-                    {% if not m[6] %}
-                    <form action="{{ url_for('match_result', match_id=m[0]) }}" method="POST" class="score-form">
-                        <input type="number" name="score1" min="0" placeholder="{{ m[1] }}" required class="score-input">
-                        <span>-</span>
-                        <input type="number" name="score2" min="0" placeholder="{{ m[2] }}" required class="score-input">
-                        <button type="submit" class="button btn-sm">Save</button>
-                    </form>
-                    {% else %}
-                        <span class="text-muted">Result Finalized</span>
-                    {% endif %}
-                </td>
-            </tr>
-            {% else %}
-            <tr>
-                <td colspan="6" class="text-center">No fixtures scheduled yet.</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-</div>
 {% endblock %}

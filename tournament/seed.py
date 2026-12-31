@@ -1,73 +1,66 @@
-"""Database seeder populating initial demo accounts, teams, and players."""
+"""Fill an empty database with sample teams and players, to try the site.
 
-import sys
-import os
-import sqlite3
+Run: python seed.py
+"""
 
-# Ensure local tournament directory is on path
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import random
+import secrets
 
-from db import get_conn, init_db
+import auth
+import db
+import players
+import teams
+
+TEAMS: list[tuple[str, str, str, str]] = [
+    ("Harbour Hawks", "#1d4ed8", "Nadia Rahman", "Central midfielder"),
+    ("Hilltop Royals", "#6d28d9", "Joseph Mathew", "Centre back"),
+    ("River Kings", "#0f766e", "Anil Varma", "Centre forward"),
+    ("Coastal Chargers", "#b8430a", "Fathima Noor", "Goalkeeper"),
+    ("Valley Tigers", "#8a5a00", "Suresh Pillai", "Defensive midfielder"),
+    ("Metro Strikers", "#b0125b", "Dev Menon", "Left winger"),
+]
+FIRST = ["Arjun", "Rizwan", "Kiran", "Vishnu", "Sameer", "Rohan", "Aditya", "Faisal", "Manu", "Jobin"]
+LAST = ["Nair", "Ali", "Das", "Raj", "Khan", "Thomas", "Kumar", "Shetty", "Babu", "Iyer"]
+COLLEGES = ["City College", "Hill College", "St Mary's", "Lake View Institute"]
 
 
 def seed_data() -> None:
-    """Populate initial seed users, teams, and players into the database."""
-    init_db()
-    conn = get_conn()
-    cursor = conn.cursor()
-    try:
-        # Seed users (admin and owner)
-        users_data = [
-            ("admin", "admin", "admin"),
-            ("owner", "owner", "owner"),
-        ]
-        for u in users_data:
-            cursor.execute(
-                "INSERT OR IGNORE INTO users (username, password, role) VALUES (?, ?, ?);",
-                u,
-            )
+    """Add 6 teams with captains, 40 players and a manager. Never touches real data."""
+    db.init_db()
+    if teams.all_teams() or players.all_players():
+        raise SystemExit("This database already has teams or players, so nothing was added.")
 
-        # Seed 3 teams with purses (1000, 900, 800)
-        teams_data = [
-            ("Titan Warriors", "Titan Corp", 1000, 11),
-            ("Royal Strikers", "Royal Club", 900, 11),
-            ("Blaze Dynamos", "Blaze Ventures", 800, 11),
-        ]
-        for t in teams_data:
-            cursor.execute(
-                "INSERT OR IGNORE INTO teams (name, owner, purse, max_players) VALUES (?, ?, ?, ?);",
-                t,
-            )
+    # [Concept: Sequences] list of (username, password) tuples to print at the end
+    logins: list[tuple[str, str]] = []
+    if not auth.has_admin():
+        password = secrets.token_hex(4)
+        auth.create_user("manager", password, "admin")
+        logins.append(("manager", password))
+    for name, colour, captain, position in TEAMS:
+        username, password = captain.split()[0].lower(), secrets.token_hex(4)
+        team_id, message = teams.create(name, colour, {"name": captain, "position": position}, username, password)
+        if team_id is None:
+            raise SystemExit(message)
+        logins.append((username, password))
 
-        # Seed 8 players across various roles with base prices
-        players_data = [
-            ("Alex Mercer", "Batsman", 60),
-            ("Marcus Sterling", "Bowler", 50),
-            ("Jordan Vance", "All-Rounder", 75),
-            ("Liam O'Connor", "Wicket-Keeper", 45),
-            ("Devon Harris", "Batsman", 55),
-            ("Ravi Patel", "Bowler", 50),
-            ("Elena Rostova", "All-Rounder", 80),
-            ("Samir Khan", "Batsman", 40),
-        ]
-        # Only seed players if table is empty
-        cursor.execute("SELECT COUNT(*) AS c FROM players;")
-        count = cursor.fetchone()["c"]
-        if count == 0:
-            for p in players_data:
-                cursor.execute(
-                    "INSERT INTO players (name, role, base_price) VALUES (?, ?, ?);",
-                    p,
-                )
+    for i in range(40):
+        position = list(db.POSITIONS)[i % len(db.POSITIONS)]  # four players for each position
+        keeper = position == "Goalkeeper"
+        players.add({
+            "name": f"{FIRST[i % 10]} {LAST[(i + i // 10) % 10]}",
+            "position": position,
+            "college": COLLEGES[i % 4],
+            "jersey": i + 1,
+            "matches": random.randint(8, 50),
+            "goals": 0 if keeper else random.randint(0, 25),
+            "assists": 0 if keeper else random.randint(0, 20),
+            "clean_sheets": random.randint(2, 15) if keeper else 0,
+            "saves": random.randint(30, 110) if keeper else 0,
+        })
 
-        conn.commit()
-        print("Seeded. Run: python main.py  or  python app.py")
-    except sqlite3.Error as e:
-        conn.rollback()
-        print(f"Error seeding database: {e}")
-    finally:
-        cursor.close()
-        conn.close()
+    print("Added 6 teams and 40 players. Sample logins, shown only once:")
+    for username, password in logins:
+        print(f"  {username:<10} {password}")
 
 
 if __name__ == "__main__":

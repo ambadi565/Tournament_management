@@ -16,7 +16,7 @@ class Player:
 
         Args:
             name: Full name of the player.
-            role: Playing role (e.g., Batsman, Bowler, All-Rounder, Wicket-Keeper).
+            role: Playing role (such as Goalkeeper or Centre forward).
             base_price: Starting auction bid price.
         """
         self.name: str = name
@@ -31,19 +31,19 @@ class Player:
 
 
 class Team:
-    """Represents a competing franchise in the tournament.
+    """Represents a competing team in the tournament.
 
     Demonstrates AGGREGATION: Team 'has-a' collection of Player objects.
     Players exist independently of teams and can belong to no team or transfer.
     """
 
     # [Concept: Relationships] Aggregation — Team has-a Player (weak ownership)
-    def __init__(self, name: str, owner: str, purse: int, max_players: int = 11) -> None:
+    def __init__(self, name: str, owner: str, purse: int, max_players: int = 15) -> None:
         """Initialize a Team instance.
 
         Args:
-            name: Franchise team name.
-            owner: Team owner username or entity.
+            name: Team name.
+            owner: Name of the team's captain.
             purse: Remaining salary cap purse.
             max_players: Maximum squad size allowed.
         """

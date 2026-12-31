@@ -1,0 +1,55 @@
+{# Drawings and form parts shared by several pages. #}
+
+{% macro logo(name, colour, file, cls='') -%}
+{% if file %}<img class="logo {{ cls }}" src="{{ url_for('uploaded', name=file) }}" alt="">
+{%- else %}<svg class="logo {{ cls }}" viewBox="0 0 60 70" aria-hidden="true"><path fill="{{ colour }}" stroke="#fff" stroke-width="3" stroke-linejoin="round" d="M30 3 56 11V36C56 52 44 62 30 67 16 62 4 52 4 36V11Z"/><path fill="#fff" fill-opacity=".22" d="M30 3 56 11V20H4V11Z"/><text x="30" y="47" text-anchor="middle" fill="#fff" font-weight="800" font-size="23">{{ name|initials }}</text></svg>
+{%- endif %}
+{%- endmacro %}
+
+{% macro face(p, colour='#5d606b') -%}
+{% if p.photo %}<img class="face" src="{{ url_for('uploaded', name=p.photo) }}" alt="" loading="lazy">
+{%- else %}<svg class="face shirt" viewBox="0 0 100 104" aria-hidden="true"><path fill="{{ colour }}" d="M34 5C40 13 60 13 66 5L80 11 97 32 82 46 77 41V99H23V41L18 46 3 32 20 11Z"/><text x="50" y="69" text-anchor="middle" fill="#fff" font-weight="800" font-size="34">{{ p.jersey if p.jersey is not none else '' }}</text></svg>
+{%- endif %}
+{%- endmacro %}
+
+{% macro stats(p) -%}
+{{ p.matches }} match{{ '' if p.matches == 1 else 'es' }}, {% if p.position == 'Goalkeeper' -%}
+{{ p.clean_sheets }} clean sheet{{ '' if p.clean_sheets == 1 else 's' }}, {{ p.saves }} save{{ '' if p.saves == 1 else 's' }}
+{%- else -%}
+{{ p.goals }} goal{{ '' if p.goals == 1 else 's' }}, {{ p.assists }} assist{{ '' if p.assists == 1 else 's' }}
+{%- endif %}
+{%- endmacro %}
+
+{% macro person_fields(form, prefix='', price=true) %}
+<div class="two">
+  <label>Full name<input name="{{ prefix }}name" required maxlength="60" value="{{ form.name or '' }}"></label>
+  <label>Position<select name="{{ prefix }}position" required data-position>
+    <option value="">Choose</option>
+    {% for p, code in positions.items() %}<option value="{{ p }}"{% if form.position == p %} selected{% endif %}>{{ p }} ({{ code }})</option>{% endfor %}
+  </select></label>
+  <label>College<input name="{{ prefix }}college" maxlength="80" value="{{ form.college or '' }}"></label>
+  <label>Jersey number<input name="{{ prefix }}jersey" type="number" min="0" max="999" value="{{ form.jersey if form.jersey is not none }}"></label>
+</div>
+<label>Photo<input name="photo" type="file" accept="image/png,image/jpeg,image/webp" data-shrink></label>
+<details{% if form.matches or form.goals or form.assists or form.clean_sheets or form.saves %} open{% endif %}><summary>{{ 'Price and stats' if price else 'Stats' }}</summary><div class="two">
+  {% if price %}<label>Base price<input name="{{ prefix }}base_price" type="number" min="1" placeholder="{{ tournament.base_price }}" value="{{ form.base_price or '' }}"></label>{% endif %}
+  {% for key, label, who in [('matches', 'Matches', ''), ('goals', 'Goals', 'field'), ('assists', 'Assists', 'field'), ('clean_sheets', 'Clean sheets', 'keeper'), ('saves', 'Saves', 'keeper')] %}
+  <label{% if who %} data-for="{{ who }}"{% endif %}>{{ label }}<input name="{{ prefix }}{{ key }}" type="number" min="0" max="9999" value="{{ form[key] or '' }}"></label>
+  {% endfor %}
+</div></details>
+{% endmacro %}
+
+{% macro team_fields(form, captain, colours, used, new) %}
+<label>Team name<input name="name" required maxlength="40" value="{{ form.name or '' }}"></label>
+<fieldset class="colours"><legend>Team colour</legend>
+  {% for code, label in colours.items() if code not in used %}
+  <label style="--c:{{ code }}"><input type="radio" name="colour" value="{{ code }}" required{% if form.colour == code %} checked{% endif %}><span>{{ label }}</span></label>
+  {% endfor %}
+</fieldset>
+<label>Logo<input name="logo" type="file" accept="image/png,image/jpeg,image/webp" data-shrink><small>Without one, the team gets a badge with its initials.</small></label>
+<fieldset><legend>Captain</legend>{{ person_fields(captain, 'captain_', false) }}</fieldset>
+<fieldset><legend>Captain's login</legend><div class="two">
+  <label>Username<input name="username" required maxlength="40" autocapitalize="none" autocomplete="off" value="{{ form.username or '' }}"></label>
+  <label>Password<input name="password" type="text" autocapitalize="none" autocomplete="off" minlength="6"{% if new %} required{% endif %}><small>{{ 'At least 6 characters. Write it down for the captain.' if new else 'Leave empty to keep the old one.' }}</small></label>
+</div></fieldset>
+{% endmacro %}

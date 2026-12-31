@@ -1,82 +1,41 @@
-"""Tournament league standings and statistical aggregations module."""
+"""The football points table."""
 
-import sqlite3
 from typing import Any
-from db import get_conn
+
+import db
 
 
-def show_points_table() -> list[tuple]:
-    """Calculate and return the tournament standings table using aggregate SQL and lambda sorting.
+def table(min_played: int = 0) -> list[dict[str, Any]]:
+    """Work out the points table: 3 for a win, 1 for a draw.
 
-    Returns:
-        list[tuple]: List of standings rows (Team, Played, Won, Drawn, Points).
+    Teams level on points are split by goal difference, then goals scored, then name.
+
+    Args:
+        min_played: Leave out teams with fewer matches than this.
     """
-    # [Concept: SQLite] JOIN, GROUP BY + HAVING + CASE WHEN aggregate query
-    conn = get_conn()
-    cursor = conn.cursor()
-    try:
-        cursor.execute(
-            """
-            SELECT t.name,
-              COUNT(m.id) AS P,
-              SUM(CASE WHEN (m.team1_id=t.id AND m.score1>m.score2)
-                    OR (m.team2_id=t.id AND m.score2>m.score1) THEN 1 ELSE 0 END) AS W,
-              SUM(CASE WHEN (m.team1_id=t.id OR m.team2_id=t.id) AND m.score1=m.score2
-                  THEN 1 ELSE 0 END) AS D,
-              SUM(CASE WHEN (m.team1_id=t.id AND m.score1>m.score2)
-                    OR (m.team2_id=t.id AND m.score2>m.score1) THEN 3
-                   WHEN m.score1=m.score2 THEN 1 ELSE 0 END) AS Pts
-            FROM teams t
-            LEFT JOIN matches m
-              ON (m.team1_id=t.id OR m.team2_id=t.id) AND m.played=1
-            GROUP BY t.id
-            HAVING COUNT(m.id) > 0
-            ORDER BY Pts DESC, W DESC, t.name;
-            """
-        )
-        raw_rows = cursor.fetchall()
-        # [Concept: Sequences] tuple rows and dict mappings
-        rows: list[tuple] = [
-            (
-                r["name"],
-                int(r["P"] or 0),
-                int(r["W"] or 0),
-                int(r["D"] or 0),
-                int(r["Pts"] or 0),
-            )
-            for r in raw_rows
-        ]
-        # [Concept: Lambda] Re-sort rows in Python using lambda key function: (-Pts, -W, name)
-        return sorted(rows, key=lambda r: (-r[4], -r[2], r[0]))
-    finally:
-        cursor.close()
-        conn.close()
-
-
-def get_stats() -> dict[str, int]:
-    """Aggregate total counts of players, teams, and played matches across the tournament.
-
-    Returns:
-        dict[str, int]: Summary stats dictionary {"players": n, "teams": n, "matches_played": n}.
-    """
-    conn = get_conn()
-    cursor = conn.cursor()
-    try:
-        cursor.execute("SELECT COUNT(*) AS total_players FROM players;")
-        players_count = cursor.fetchone()["total_players"]
-
-        cursor.execute("SELECT COUNT(*) AS total_teams FROM teams;")
-        teams_count = cursor.fetchone()["total_teams"]
-
-        cursor.execute("SELECT COUNT(*) AS played_count FROM matches WHERE played = 1;")
-        played_count = cursor.fetchone()["played_count"]
-
-        # [Concept: Sequences] dict representation of summary statistics
-        return {
-            "players": int(players_count or 0),
-            "teams": int(teams_count or 0),
-            "matches_played": int(played_count or 0),
-        }
-    finally:
-        cursor.close()
-        conn.close()
+    # [Concept: SQLite] Subquery with UNION ALL, LEFT JOIN, CASE WHEN, GROUP BY and HAVING
+    rows = db.query(
+        """
+        SELECT t.id AS team_id, t.name AS team, t.colour, t.logo,
+               COUNT(r.team_id) AS played,
+               SUM(CASE WHEN r.gf > r.ga THEN 1 ELSE 0 END) AS won,
+               SUM(CASE WHEN r.gf = r.ga THEN 1 ELSE 0 END) AS drawn,
+               SUM(CASE WHEN r.gf < r.ga THEN 1 ELSE 0 END) AS lost,
+               COALESCE(SUM(r.gf), 0) AS gf,
+               COALESCE(SUM(r.ga), 0) AS ga
+        FROM teams t
+        LEFT JOIN (
+            SELECT team1_id AS team_id, score1 AS gf, score2 AS ga FROM matches WHERE played = 1
+            UNION ALL
+            SELECT team2_id, score2, score1 FROM matches WHERE played = 1
+        ) r ON r.team_id = t.id
+        GROUP BY t.id
+        HAVING COUNT(r.team_id) >= ?;
+        """,
+        (min_played,),
+    )
+    for row in rows:
+        row["gd"] = row["gf"] - row["ga"]
+        row["points"] = row["won"] * 3 + row["drawn"]
+    # [Concept: Lambda] Sort by several columns at once, biggest first
+    return sorted(rows, key=lambda r: (-r["points"], -r["gd"], -r["gf"], r["team"].lower()))

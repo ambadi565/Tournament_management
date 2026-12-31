@@ -1,198 +1,536 @@
-"""Player auction mechanics, bidding engine, and purse balance accounting."""
+"""The auction itself: who may bid, how much, and until when.
 
+Every change happens inside one database transaction, and the server's clock
+alone decides when time is up. The `now` arguments exist so tests can control time.
+"""
+
+import random
 import sqlite3
+import threading
+import time
 from datetime import datetime
 from typing import Any, Optional
-from db import get_conn
+
+import db
+from decorators import admin_only, log_action, login_required
+
+Result = tuple[bool, str]
+OPEN: tuple[str, ...] = ("ready", "running", "paused")
+MOVED_ON: Result = (False, "That player is no longer up for auction.")
+
+_cache: dict[str, Any] = {}
+_cache_lock = threading.Lock()
 
 
-# [Concept: *args and **kwargs] Arbitrary positional bids and keyword metadata
-def log_bid(*bids: Any, **meta: Any) -> None:
-    """Log bid history with arbitrary bids and metadata keyword arguments.
-
-    Args:
-        *bids: Variable sequence of bid amounts or descriptions.
-        **meta: Key-value metadata such as player, auctioneer, or round.
-    """
-    meta_str = ", ".join(f"{k}={v}" for k, v in meta.items())
-    # [Concept: Loops] for loop iterating bids
+# [Concept: *args and **kwargs] Any number of bids, with any details
+def log_bid(*bids: Any, **details: Any) -> None:
+    """Print bids with details such as player and team, for the command-line app."""
+    text = ", ".join(f"{key}: {value}" for key, value in details.items())
+    # [Concept: Loops] for loop over the bids
     for bid in bids:
-        print(f"[AUCTION AUDIT] Bid: ${bid} | Metadata: ({meta_str})")
+        print(f"[BID] {bid} ({text})")
 
 
-def next_unsold() -> Optional[dict]:
-    """Retrieve the next unsold player available for auction bidding.
-
-    Returns:
-        dict | None: Dictionary of player fields or None if all are sold.
-    """
-    conn = get_conn()
-    cursor = conn.cursor()
-    try:
-        cursor.execute("SELECT id, name, role, base_price FROM players WHERE sold_to IS NULL ORDER BY id LIMIT 1;")
-        row = cursor.fetchone()
-        if row is not None:
-            return dict(row)
-        return None
-    finally:
-        cursor.close()
-        conn.close()
+def step(amount: int) -> int:
+    """Return how much the price goes up by after a bid of this amount."""
+    # [Concept: Control] if/elif/else
+    if amount < 1000:
+        return 100
+    elif amount < 3000:
+        return 200
+    else:
+        return 500
 
 
-def sell_player(player_id: int, team_id: int, price: int) -> bool:
-    """Validate purse budget and squad capacity, then atomically assign player to team.
+def max_bid(purse: int, size: int, min_squad: int, max_squad: int, base_price: int) -> int:
+    """Return the most a team can pay now and still fill its smallest squad at base price."""
+    if size >= max_squad:
+        return 0
+    # [Concept: Operators] Arithmetic on the money kept back for empty places
+    still_needed = max(0, min_squad - size - 1)
+    return max(0, purse - base_price * still_needed)
 
-    Args:
-        player_id: ID of the player being sold.
-        team_id: Purchasing franchise team ID.
-        price: Agreed sale price.
 
-    Returns:
-        bool: True if purchase succeeded, False otherwise.
-    """
-    conn = get_conn()
-    cursor = conn.cursor()
-    try:
-        # [Concept: Control] Nested if control structure checking player eligibility
-        cursor.execute("SELECT id, name, base_price, sold_to FROM players WHERE id = ?;", (player_id,))
-        player_row = cursor.fetchone()
-        if player_row is None:
-            return False
-        # [Concept: Operators] Identity (is not None) and relational (price < base_price)
-        if player_row["sold_to"] is not None:
-            return False
-        if price < player_row["base_price"]:
-            return False
+# --- Reading the current situation ---
 
-        # Validate team constraints
-        cursor.execute("SELECT id, name, purse, max_players FROM teams WHERE id = ?;", (team_id,))
-        team_row = cursor.fetchone()
-        if team_row is None:
-            return False
 
-        # [Concept: Operators] Relational check on team purse
-        if team_row["purse"] < price:
-            return False
+def _auction(cur: sqlite3.Cursor) -> sqlite3.Row:
+    return cur.execute("SELECT * FROM auction WHERE id = 1;").fetchone()
 
-        # Check roster capacity
-        cursor.execute("SELECT COUNT(*) AS squad_count FROM team_players WHERE team_id = ?;", (team_id,))
-        count_row = cursor.fetchone()
-        squad_count = count_row["squad_count"] if count_row else 0
-        if squad_count >= team_row["max_players"]:
-            return False
 
-        # Transaction execution: insert team_player, update player, deduct purse
-        sold_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        cursor.execute(
-            "INSERT INTO team_players (team_id, player_id, price) VALUES (?, ?, ?);",
-            (team_id, player_id, price),
+def _settings(cur: sqlite3.Cursor) -> sqlite3.Row:
+    return cur.execute("SELECT * FROM settings WHERE id = 1;").fetchone()
+
+
+def _last_bid(cur: sqlite3.Cursor, player_id: Optional[int]) -> Optional[sqlite3.Row]:
+    return cur.execute(
+        "SELECT id, team_id, amount FROM bids WHERE player_id = ? ORDER BY id DESC LIMIT 1;", (player_id,)
+    ).fetchone()
+
+
+def _full_time(cur: sqlite3.Cursor, player_id: int) -> int:
+    """Return the full timer length in seconds: longer until the first bid arrives."""
+    rules = _settings(cur)
+    return rules["bid_seconds"] if _last_bid(cur, player_id) else rules["first_seconds"]
+
+
+def _time_up(auction: sqlite3.Row, now: float) -> bool:
+    return auction["state"] == "running" and now >= auction["ends_at"]
+
+
+def _set(cur: sqlite3.Cursor, state: str, ends_at: Optional[float] = None, paused_ms: Optional[int] = None) -> None:
+    """Move the auction to a new state and tell every page."""
+    cur.execute(
+        "UPDATE auction SET state = ?, ends_at = ?, paused_ms = ? WHERE id = 1;", (state, ends_at, paused_ms)
+    )
+    db.touch(cur)
+
+
+def _clock(now: Optional[float]) -> float:
+    return time.time() if now is None else now
+
+
+# --- Timer controls, for the auctioneer ---
+
+
+def start_timer(player_id: int, now: Optional[float] = None) -> Result:
+    """Open bidding for every team and start the first countdown."""
+    with db.transaction() as cur:
+        auction = _auction(cur)
+        if auction["player_id"] != player_id:
+            return MOVED_ON
+        if auction["state"] != "ready":
+            return False, "The timer has already been started."
+        _set(cur, "running", _clock(now) + _full_time(cur, player_id))
+    return True, "Bidding is open."
+
+
+def pause_timer(player_id: int, now: Optional[float] = None) -> Result:
+    """Freeze the countdown and stop bidding."""
+    now = _clock(now)
+    with db.transaction() as cur:
+        auction = _auction(cur)
+        if auction["player_id"] != player_id:
+            return MOVED_ON
+        if auction["state"] != "running":
+            return False, "The timer isn't running."
+        if _time_up(auction, now):
+            return False, "Time is already up."
+        _set(cur, "paused", paused_ms=round((auction["ends_at"] - now) * 1000))
+    return True, "Paused."
+
+
+def resume_timer(player_id: int, now: Optional[float] = None) -> Result:
+    """Carry on from the second where the countdown was paused."""
+    with db.transaction() as cur:
+        auction = _auction(cur)
+        if auction["player_id"] != player_id:
+            return MOVED_ON
+        if auction["state"] != "paused":
+            return False, "The timer isn't paused."
+        _set(cur, "running", _clock(now) + auction["paused_ms"] / 1000)
+    return True, "Bidding is open again."
+
+
+def _refill(cur: sqlite3.Cursor, player_id: int, state: str, now: float) -> None:
+    """Put the full time back on the clock. A paused clock stays paused."""
+    full = _full_time(cur, player_id)
+    if state == "paused":
+        _set(cur, "paused", paused_ms=full * 1000)
+    else:
+        _set(cur, "running", now + full)
+
+
+def restart_timer(player_id: int, now: Optional[float] = None) -> Result:
+    """Give the teams the full time again."""
+    with db.transaction() as cur:
+        auction = _auction(cur)
+        if auction["player_id"] != player_id:
+            return MOVED_ON
+        if auction["state"] not in ("running", "paused"):
+            return False, "Start the timer first."
+        _refill(cur, player_id, auction["state"], _clock(now))
+    return True, "Timer restarted."
+
+
+# --- Bidding, for the captains ---
+
+
+def place_bid(team_id: int, player_id: int, amount: int, now: Optional[float] = None) -> Result:
+    """Accept or refuse one bid. The amount must be exactly the next price."""
+    with db.transaction() as cur:
+        now = _clock(now)  # read after waiting for the lock, so late bids stay late
+        auction = _auction(cur)
+        if auction["player_id"] != player_id or auction["state"] in ("idle", "sold", "unsold"):
+            return MOVED_ON
+        if auction["state"] == "ready":
+            return False, "Wait for the auctioneer to start the timer."
+        if auction["state"] == "paused":
+            return False, "The auction is paused."
+        if _time_up(auction, now):
+            return False, "Time is up."
+
+        team = cur.execute(
+            "SELECT purse, (SELECT COUNT(*) FROM players WHERE team_id = teams.id) AS size FROM teams WHERE id = ?;",
+            (team_id,),
+        ).fetchone()
+        if team is None:
+            return False, "That team no longer exists."
+        last = _last_bid(cur, player_id)
+        # [Concept: Operators] Identity (is not None), logical (and) and relational (==)
+        if last is not None and last["team_id"] == team_id:
+            return False, "You already have the highest bid."
+        base = cur.execute("SELECT base_price FROM players WHERE id = ?;", (player_id,)).fetchone()["base_price"]
+        if amount != (last["amount"] + step(last["amount"]) if last else base):
+            return False, "Someone bid first. Check the new price."
+        rules = _settings(cur)
+        limit = max_bid(team["purse"], team["size"], rules["min_squad"], rules["max_squad"], rules["base_price"])
+        if team["size"] >= rules["max_squad"]:
+            return False, "Your squad is full."
+        if amount > limit:
+            return False, f"The most you can bid is {limit:,}."
+
+        cur.execute(
+            "INSERT INTO bids (player_id, team_id, amount, placed_at) VALUES (?, ?, ?, ?);",
+            (player_id, team_id, amount, datetime.now().isoformat(timespec="milliseconds")),
         )
-        cursor.execute(
-            "UPDATE players SET sold_to = ?, price = ?, sold_at = ? WHERE id = ?;",
-            (team_id, price, sold_at, player_id),
-        )
-        # [Concept: Operators] Arithmetic deduction
-        cursor.execute(
-            "UPDATE teams SET purse = purse - ? WHERE id = ?;",
-            (price, team_id),
-        )
-        conn.commit()
-        return True
-    except sqlite3.Error:
-        conn.rollback()
-        return False
-    finally:
-        cursor.close()
-        conn.close()
+        cur.execute("DELETE FROM passes WHERE player_id = ? AND team_id = ?;", (player_id, team_id))
+        _set(cur, "running", now + rules["bid_seconds"])
+    return True, "Your bid is in."
 
 
-def place_bid(player_id: int, team_id: int, amount: int) -> tuple[bool, str]:
-    """Process a bid submission from the web interface.
+def say_no(team_id: int, player_id: int) -> Result:
+    """Note that a team doesn't want this player. They can still change their mind."""
+    with db.transaction() as cur:
+        auction = _auction(cur)
+        if auction["player_id"] != player_id or auction["state"] not in OPEN:
+            return MOVED_ON
+        last = _last_bid(cur, player_id)
+        if last is not None and last["team_id"] == team_id:
+            return False, "You have the highest bid."
+        cur.execute("INSERT OR IGNORE INTO passes (player_id, team_id) VALUES (?, ?);", (player_id, team_id))
+        db.touch(cur)
+    return True, "You said no to this player."
 
-    Args:
-        player_id: Target player.
-        team_id: Bidding team.
-        amount: Bid price.
 
-    Returns:
-        tuple[bool, str]: Success boolean and descriptive status message.
+# --- Decisions, for the auctioneer ---
+
+
+def undo_bid(player_id: int, amount: Optional[int] = None, now: Optional[float] = None) -> Result:
+    """Take back the last bid and give the teams the full time again.
+
+    `amount` is the bid the auctioneer's page is showing. If a newer bid has
+    arrived since, nothing is removed.
     """
-    try:
-        p_id = int(player_id)
-        t_id = int(team_id)
-        bid_val = int(amount)
-    except (ValueError, TypeError):
-        return False, "Invalid bid parameters."
+    with db.transaction() as cur:
+        auction = _auction(cur)
+        if auction["player_id"] != player_id or auction["state"] not in OPEN:
+            return MOVED_ON
+        last = _last_bid(cur, player_id)
+        if last is None:
+            return False, "There is no bid to undo."
+        if amount is not None and last["amount"] != amount:
+            return False, f"A new bid of {last['amount']:,} came in, so nothing was removed."
+        cur.execute("DELETE FROM bids WHERE id = ?;", (last["id"],))
+        _refill(cur, player_id, auction["state"], _clock(now))
+    return True, "Last bid removed."
 
-    success = sell_player(p_id, t_id, bid_val)
-    if success:
-        log_bid(bid_val, player_id=p_id, team_id=t_id, status="ACCEPTED")
-        return True, f"Bid accepted! Player {p_id} sold to Team {t_id} for ${bid_val}."
-    return False, "Bid rejected: Insufficient team purse, roster full, or player already sold."
+
+def sell(player_id: int, now: Optional[float] = None) -> Result:
+    """Give the player to the leading team and take the price from its budget."""
+    with db.transaction() as cur:
+        auction = _auction(cur)
+        if auction["player_id"] != player_id or auction["state"] not in OPEN:
+            return MOVED_ON
+        if not _time_up(auction, _clock(now)):
+            return False, "Wait for the timer to finish."
+        last = _last_bid(cur, player_id)
+        if last is None:
+            return False, "Nobody has bid for this player."
+        # [Concept: SQLite] Both updates are saved together or not at all
+        cur.execute(
+            "UPDATE players SET status = 'sold', team_id = ?, price = ?, sold_at = ? WHERE id = ?;",
+            (last["team_id"], last["amount"], datetime.now().isoformat(timespec="seconds"), player_id),
+        )
+        cur.execute("UPDATE teams SET purse = purse - ? WHERE id = ?;", (last["amount"], last["team_id"]))
+        _set(cur, "sold")
+    return True, "Sold."
 
 
-def recent_bids(limit: int = 10) -> list[tuple]:
-    """Retrieve the most recent player auction sales.
+def mark_unsold(player_id: int, now: Optional[float] = None) -> Result:
+    """Put a player nobody bid for aside for the next round."""
+    with db.transaction() as cur:
+        auction = _auction(cur)
+        if auction["player_id"] != player_id or auction["state"] not in OPEN:
+            return MOVED_ON
+        if not _time_up(auction, _clock(now)):
+            return False, "Wait for the timer to finish."
+        if _last_bid(cur, player_id) is not None:
+            return False, "A team has bid for this player."
+        cur.execute("UPDATE players SET status = 'unsold' WHERE id = ?;", (player_id,))
+        _set(cur, "unsold")
+    return True, "Unsold."
 
-    Args:
-        limit: Maximum records to return.
 
-    Returns:
-        list[tuple]: List of (player_id, player_name, team_name, price, sold_at).
+def undo_sale(player_id: int, now: Optional[float] = None) -> Result:
+    """Reverse Sold or Unsold, until the next player is shown.
+
+    A sale comes back paused with the full time, so the auctioneer decides when to go on.
     """
-    conn = get_conn()
-    cursor = conn.cursor()
-    try:
-        cursor.execute(
+    with db.transaction() as cur:
+        auction = _auction(cur)
+        if auction["player_id"] != player_id or auction["state"] not in ("sold", "unsold"):
+            return False, "There is no result to undo."
+        if auction["state"] == "sold":
+            cur.execute(
+                """
+                UPDATE teams SET purse = purse + (SELECT price FROM players WHERE id = ?)
+                WHERE id = (SELECT team_id FROM players WHERE id = ?);
+                """,
+                (player_id, player_id),
+            )
+        cur.execute(
+            "UPDATE players SET status = 'waiting', team_id = NULL, price = 0, sold_at = NULL WHERE id = ?;",
+            (player_id,),
+        )
+        if auction["state"] == "sold":
+            _refill(cur, player_id, "paused", _clock(now))
+        else:
+            _set(cur, "ready")
+    return True, "Result undone."
+
+
+def show_next(expected_player_id: Optional[int], position: Optional[str] = None) -> Result:
+    """Draw a random waiting player who plays in the chosen position, with bidding closed.
+
+    Without a new `position`, the current one goes on. Once nobody is left in it,
+    the auction waits for the auctioneer to choose another.
+
+    `expected_player_id` is the player the auctioneer's page is showing. If it is
+    out of date, nothing happens, so a double click can't skip anyone.
+    """
+    with db.transaction() as cur:
+        auction = _auction(cur)
+        if auction["player_id"] != expected_player_id:
+            return False, "The auction has already moved on."
+        if auction["state"] in OPEN:
+            return False, "Finish this player first."
+        if cur.execute("SELECT COUNT(*) FROM teams;").fetchone()[0] < 2:
+            return False, "Add at least 2 teams first."
+        chosen = position or auction["position"]
+        if chosen not in db.POSITIONS:
+            return False, "Choose a position first."
+        rows = cur.execute(
+            "SELECT id, name FROM players WHERE status = 'waiting' AND position = ?;", (chosen,)
+        ).fetchall()
+        if not rows and (position or auction["player_id"] is None):
+            return False, f"No {chosen.lower()} is waiting. Choose another position."
+        row = random.choice(rows) if rows else None  # every waiting player is equally likely
+        cur.execute("DELETE FROM passes;")
+        cur.execute(
+            "UPDATE auction SET player_id = ?, position = ? WHERE id = 1;",
+            (row["id"] if row else None, chosen if row else None),
+        )
+        _set(cur, "ready" if row else "idle")
+    return True, f"{row['name']} is next." if row else f"That was the last {chosen.lower()}."
+
+
+def start_round() -> Result:
+    """Bring unsold players back once everyone has been shown."""
+    with db.transaction() as cur:
+        if _auction(cur)["state"] in OPEN:
+            return False, "Finish this player first."
+        counts = _counts(cur)
+        if counts["waiting"]:
+            return False, "Some players haven't been shown yet."
+        if not counts["unsold"]:
+            return False, "There are no unsold players."
+        cur.execute("UPDATE players SET status = 'waiting' WHERE status = 'unsold';")
+        cur.execute("UPDATE auction SET round = round + 1, player_id = NULL, position = NULL WHERE id = 1;")
+        _set(cur, "idle")
+    return True, "New round. Unsold players are back."
+
+
+def reset() -> Result:
+    """Undo the whole auction, for example after a practice run. People and teams stay."""
+    with db.transaction() as cur:
+        cur.execute("DELETE FROM bids;")
+        cur.execute("DELETE FROM passes;")
+        cur.execute("UPDATE auction SET player_id = NULL, position = NULL, round = 1 WHERE id = 1;")
+        cur.execute(
             """
-            SELECT p.id, p.name, t.name AS team_name, p.price, p.sold_at
-            FROM players p
-            JOIN teams t ON p.sold_to = t.id
-            ORDER BY p.id DESC
-            LIMIT ?;
-            """,
-            (limit,),
+            UPDATE players SET status = 'waiting', team_id = NULL, price = 0, sold_at = NULL
+            WHERE status IN ('sold', 'unsold');
+            """
         )
-        rows = cursor.fetchall()
-        return [tuple(row) for row in rows]
-    finally:
-        cursor.close()
-        conn.close()
+        cur.execute("UPDATE teams SET purse = (SELECT purse FROM settings);")
+        _set(cur, "idle")
+    return True, "The auction is back at the beginning."
 
 
+# --- What the pages show ---
+
+
+def _counts(cur: sqlite3.Cursor) -> dict[str, int]:
+    counts = {"waiting": 0, "sold": 0, "unsold": 0}
+    # [Concept: SQLite] GROUP BY with COUNT
+    for row in cur.execute(
+        "SELECT status, COUNT(*) AS n FROM players WHERE status != 'captain' GROUP BY status;"
+    ):
+        counts[row["status"]] = row["n"]
+    counts["total"] = sum(counts.values())
+    return counts
+
+
+def _player_view(row: sqlite3.Row) -> dict[str, Any]:
+    """Pick what the public may see about a player."""
+    keeper = row["position"] == "Goalkeeper"
+    stats = [["Matches", row["matches"]]]
+    stats += (
+        [["Clean sheets", row["clean_sheets"]], ["Saves", row["saves"]]]
+        if keeper
+        else [["Goals", row["goals"]], ["Assists", row["assists"]]]
+    )
+    view = {k: row[k] for k in ("id", "name", "position", "college", "jersey", "photo", "base_price")}
+    return {**view, "code": db.POSITIONS[row["position"]], "stats": stats}
+
+
+def _build(cur: sqlite3.Cursor) -> dict[str, Any]:
+    """Read everything the live pages need, apart from the ticking clock."""
+    auction, rules = _auction(cur), _settings(cur)
+    player = cur.execute("SELECT * FROM players WHERE id = ?;", (auction["player_id"],)).fetchone()
+    last = _last_bid(cur, auction["player_id"])
+    price = last["amount"] if last else None
+    next_bid = None
+    if player is not None and auction["state"] in OPEN:
+        next_bid = price + step(price) if last else player["base_price"]
+    teams = []
+    for t in cur.execute(
+        "SELECT *, (SELECT COUNT(*) FROM players WHERE team_id = teams.id) AS size FROM teams ORDER BY id;"
+    ):
+        team = {k: t[k] for k in ("id", "name", "colour", "logo", "purse", "size")}
+        team["max_bid"] = max_bid(t["purse"], t["size"], rules["min_squad"], rules["max_squad"], rules["base_price"])
+        team["full"] = t["size"] >= rules["max_squad"]
+        teams.append(team)
+    # How many are still to come in each position, without the player being shown
+    left = {
+        r["position"]: r["n"]
+        for r in cur.execute(
+            "SELECT position, COUNT(*) AS n FROM players WHERE status = 'waiting' AND id IS NOT ? GROUP BY position;",
+            (auction["player_id"],),
+        )
+    }
+    sold = "SELECT id, name, team_id, price FROM players WHERE status = 'sold' ORDER BY sold_at DESC, id DESC LIMIT 5;"
+    return {
+        "version": auction["version"],
+        "tournament": rules["name"],
+        "state": auction["state"],
+        "round": auction["round"],
+        "player": _player_view(player) if player else None,
+        "price": price,
+        "leader_id": last["team_id"] if last else None,
+        "next_bid": next_bid,
+        "total_ms": _full_time(cur, auction["player_id"]) * 1000,
+        "ends_at": auction["ends_at"],
+        "paused_ms": auction["paused_ms"],
+        "counts": _counts(cur),
+        "teams": teams,
+        "passes": [r["team_id"] for r in cur.execute("SELECT team_id FROM passes WHERE player_id = ?;", (auction["player_id"],))],
+        "position": auction["position"],
+        "positions": [
+            {"name": name, "code": code, "waiting": left[name]} for name, code in db.POSITIONS.items() if name in left
+        ],
+        "just_sold": [dict(r) for r in cur.execute(sold)],
+    }
+
+
+def forget_cache() -> None:
+    """Drop the stored copy of the live state."""
+    with _cache_lock:
+        _cache.clear()
+
+
+def state(now: Optional[float] = None) -> dict[str, Any]:
+    """Return everything the live pages show.
+
+    One bid makes every page ask at the same moment, so the answer is built once
+    per version and reused. Only the time left is worked out for each request.
+    """
+    with _cache_lock:
+        if _cache.get("key") != (db.DB_PATH, db.version()):
+            conn = db.get_conn()
+            try:
+                conn.execute("BEGIN;")  # one consistent view across all the queries
+                body = _build(conn.cursor())
+                conn.execute("COMMIT;")
+            finally:
+                conn.close()
+            _cache.update(key=(db.DB_PATH, body["version"]), body=body)
+        view = dict(_cache["body"])
+    ends_at, paused_ms = view.pop("ends_at"), view.pop("paused_ms")
+    view["remaining_ms"] = {
+        "ready": view["total_ms"],
+        "paused": paused_ms,
+        "running": max(0, round(((ends_at or 0) - _clock(now)) * 1000)),
+    }.get(view["state"], 0)
+    return view
+
+
+# --- Command-line auction ---
+
+
+@login_required
+@admin_only
+@log_action
 def start_auction() -> None:
-    """Run an interactive CLI player auction round."""
+    """Run the auction from the terminal. The website shows every change live."""
+    actions = {
+        "s": start_timer, "p": pause_timer, "c": resume_timer, "r": restart_timer,
+        "z": undo_bid, "d": sell, "u": mark_unsold, "x": undo_sale,
+    }
+    print("\n=== Player auction ===")
     # [Concept: Loops] while True loop with break and continue
-    print("\n=== Live Player Auction ===")
     while True:
-        player = next_unsold()
-        if player is None:
-            print("No more unsold players available for auction.")
-            # [Concept: Transfer] break transfer statement
-            break
+        view = state()
+        player = view["player"]
+        names = {t["id"]: t["name"] for t in view["teams"]}
+        if player:
+            leader = names.get(view["leader_id"], "no bids yet")
+            print(f"\n{player['name']} ({player['position']}), base price {player['base_price']}")
+            print(f"{view['state']}, {view['remaining_ms'] / 1000:.0f}s left. Price {view['price'] or '-'}: {leader}")
+        else:
+            print(f"\nNobody is up. {view['counts']['waiting']} waiting, {view['counts']['unsold']} unsold.")
+        print("n next, s start, p pause, c continue, r restart timer, b bid for a team,")
+        choice = input("z undo bid, d sold, u unsold, x undo result, o new round, Enter refresh, q quit: ").strip().lower()
 
-        print(f"\nUp for Auction: [{player['id']}] {player['name']} ({player['role']}) — Base Price: ${player['base_price']}")
-        choice = input("Enter 'b' to bid, 's' to skip to next menu, 'q' to quit auction: ").strip().lower()
-
+        # [Concept: Transfer] break, continue and pass
         if choice == "q":
             break
-        elif choice == "s":
-            # [Concept: Transfer] continue transfer statement
+        elif choice == "":
             continue
-        elif choice == "b":
+        elif choice == "n":
+            current = next((p for p in view["positions"] if p["name"] == view["position"]), None)
+            code = ""
+            if current is None and view["positions"]:
+                print("  ".join(f"{p['code']} ({p['waiting']})" for p in view["positions"]))
+                code = input("Position: ").strip().upper()
+            names_by_code = {p["code"]: p["name"] for p in view["positions"]}
+            print(show_next(player["id"] if player else None, names_by_code.get(code))[1])
+        elif choice == "o":
+            print(start_round()[1])
+        elif choice == "b" and player:
+            for team_id, name in names.items():
+                print(f"  [{team_id}] {name}")
             try:
-                team_id = int(input("Enter Bidding Team ID: ").strip())
-                bid_amount = int(input(f"Enter Bid Amount (>= ${player['base_price']}): ").strip())
+                team_id = int(input("Team number: "))
             except ValueError:
-                print("Invalid input. Please enter valid integer numbers.")
+                print("Enter one of the team numbers.")
                 continue
-
-            success = sell_player(player["id"], team_id, bid_amount)
-            if success:
-                log_bid(bid_amount, player=player["name"], team_id=team_id)
-                print(f"HAMMER DOWN! {player['name']} sold to Team {team_id} for ${bid_amount}!")
-            else:
-                print("Bid rejected: Check team purse, squad limit, or bid amount.")
+            accepted, message = place_bid(team_id, player["id"], view["next_bid"] or 0)
+            print(message)
+            if accepted:
+                log_bid(view["next_bid"], player=player["name"], team=names[team_id])
+        elif choice in actions and player:
+            print(actions[choice](player["id"])[1])
         else:
-            # [Concept: Transfer] pass statement
             pass

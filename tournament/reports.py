@@ -1,97 +1,93 @@
-"""Data export and recursive hierarchical report generation module."""
+"""Files to download: squads, points table and a full copy of the tournament."""
 
-# [Concept: Modules] json, csv, os modules for data serialization and filesystem operations
-import json
+# [Concept: Modules] json, csv and os modules for files
 import csv
+import json
 import os
-import sqlite3
 from typing import Any
-from db import get_conn
-from standings import show_points_table
+
+import db
+import matches
+import players
+import settings
+import standings
+import teams
 
 
-# [Concept: Recursion] recursive_report() walks teams -> players hierarchically
-def recursive_report(items: list[Any], depth: int = 0) -> None:
-    """Recursively print hierarchical tournament structures (teams and member players).
+def _path(name: str) -> str:
+    """Return where an exported file is written."""
+    folder = os.path.join(db.DATA_DIR, "exports")
+    os.makedirs(folder, exist_ok=True)
+    return os.path.join(folder, name)
 
-    Args:
-        items: List of dictionaries or nested lists representing tournament entities.
-        depth: Current recursion depth level for indentation.
-    """
-    indent = "  " * depth
+
+# [Concept: Recursion] The function calls itself for each level: teams, then their players
+def recursive_report(items: list[dict[str, Any]], depth: int = 0) -> list[str]:
+    """Turn nested items into indented lines of text."""
+    lines: list[str] = []
     for item in items:
-        if isinstance(item, dict):
-            name = item.get("name", "Unknown")
-            entity_type = item.get("type", "Entity")
-            print(f"{indent}- [{entity_type}] {name}")
-            children = item.get("children", [])
-            if children:
-                # Recursive step down to child nodes (e.g. team -> players)
-                recursive_report(children, depth + 1)
-        elif isinstance(item, (list, tuple)):
-            print(f"{indent}- Item: {item}")
+        lines.append("  " * depth + f"- {item['name']}")
+        lines += recursive_report(item.get("children", []), depth + 1)
+    return lines
 
 
-# [Concept: File handling] JSON export (json.dump) with open(...)
-def export_json() -> None:
-    """Export complete tournament state to report.json in structured JSON format."""
-    conn = get_conn()
-    cursor = conn.cursor()
-    try:
-        cursor.execute("SELECT id, name, owner, purse, max_players FROM teams;")
-        teams = [dict(r) for r in cursor.fetchall()]
-
-        cursor.execute("SELECT id, name, role, base_price, sold_to, price FROM players;")
-        players = [dict(r) for r in cursor.fetchall()]
-
-        cursor.execute("SELECT id, team1_id, team2_id, match_date, score1, score2, played FROM matches;")
-        matches = [dict(r) for r in cursor.fetchall()]
-
-        points = show_points_table()
-        points_data = [
-            {"team": p[0], "played": p[1], "won": p[2], "drawn": p[3], "points": p[4]}
-            for p in points
-        ]
-
-        data = {
-            "teams": teams,
-            "players": players,
-            "matches": matches,
-            "points_table": points_data,
+def squad_tree() -> list[dict[str, Any]]:
+    """Build the nested list of teams and players for recursive_report."""
+    return [
+        {
+            "name": f"{t['name']} ({t['purse']:,} left)",
+            "children": [
+                {"name": f"{p['name']}, {p['position']}, {'captain' if p['status'] == 'captain' else format(p['price'], ',')}"}
+                for p in teams.squad(t["id"])
+            ],
         }
-
-        # Write to report.json in current directory and local tournament folder
-        paths = ["report.json"]
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-        alt_path = os.path.join(base_dir, "report.json")
-        if alt_path not in paths:
-            paths.append(alt_path)
-
-        for path in paths:
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=4)
-
-        print("JSON report successfully exported to report.json")
-    finally:
-        cursor.close()
-        conn.close()
+        for t in teams.all_teams()
+    ]
 
 
-# [Concept: File handling] CSV export (csv.writer) with open(...)
-def export_csv() -> None:
-    """Export the tournament league standings to points.csv in tabular CSV format."""
-    points = show_points_table()
-    paths = ["points.csv"]
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    alt_path = os.path.join(base_dir, "points.csv")
-    if alt_path not in paths:
-        paths.append(alt_path)
+def _safe(value: Any) -> Any:
+    """Stop spreadsheet programs from running a name as a formula."""
+    return "'" + value if isinstance(value, str) and value[:1] in "=+-@\t" and value else value
 
-    for path in paths:
-        with open(path, "w", newline="", encoding="utf-8") as f:
-            writer = csv.writer(f)
-            writer.writerow(["Team", "Played", "Won", "Drawn", "Points"])
-            for row in points:
-                writer.writerow(row)
 
-    print("Standings successfully exported to points.csv")
+def _write_csv(name: str, headings: list[str], rows: list[list[Any]]) -> str:
+    # [Concept: File handling] CSV export (csv.writer) with open(...)
+    path = _path(name)
+    with open(path, "w", newline="", encoding="utf-8-sig") as file:  # utf-8-sig so Excel shows accents
+        writer = csv.writer(file)
+        writer.writerow(headings)
+        writer.writerows([_safe(cell) for cell in row] for row in rows)
+    return path
+
+
+def export_squads() -> str:
+    """Write every squad to squads.csv and return its path."""
+    rows = [
+        [t["name"], p["name"], p["position"], p["college"], p["jersey"], "Captain" if p["status"] == "captain" else "", p["price"]]
+        for t in teams.all_teams()
+        for p in teams.squad(t["id"])
+    ]
+    return _write_csv("squads.csv", ["Team", "Player", "Position", "College", "Jersey", "Captain", "Price"], rows)
+
+
+def export_table() -> str:
+    """Write the points table to points-table.csv and return its path."""
+    keys = ["team", "played", "won", "drawn", "lost", "gf", "ga", "gd", "points"]
+    headings = ["Team", "Played", "Won", "Drawn", "Lost", "Goals for", "Goals against", "Goal difference", "Points"]
+    return _write_csv("points-table.csv", headings, [[row[k] for k in keys] for row in standings.table()])
+
+
+def export_json() -> str:
+    """Write the whole tournament to tournament.json and return its path."""
+    data = {
+        "settings": settings.get(),
+        "teams": [{k: v for k, v in t.items() if k != "username"} for t in teams.all_teams()],
+        "players": players.all_players(),
+        "matches": matches.all_matches(),
+        "points_table": standings.table(),
+    }
+    # [Concept: File handling] JSON export (json.dump) with open(...)
+    path = _path("tournament.json")
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(data, file, indent=2, ensure_ascii=False)
+    return path

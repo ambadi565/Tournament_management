@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}{{ player.name }}{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('player_list') }}">All players</a>
+<h1>{{ player.name }}</h1>
+<form method="post" enctype="multipart/form-data" class="form medium">
+  {{ m.person_fields(form, price=player.status in ('waiting', 'unsold')) }}
+  <button class="btn">Save player</button>
+</form>
+{% if player.status in ('waiting', 'unsold') %}
+<form method="post" action="{{ url_for('player_delete', player_id=player.id) }}" data-confirm="Remove {{ player.name }} from the auction?" class="medium after-form">
+  <button class="btn line danger-text">Remove this player</button>
+</form>
+{% endif %}
+{% endblock %}

@@ -1,145 +1,112 @@
-"""Match fixture generation, scheduling, and match result reporting."""
+"""Fixtures, dates and scores."""
 
-import sqlite3
 # [Concept: Modules] random and datetime modules
 import random
-from datetime import datetime, timedelta
-from typing import Optional
-from db import get_conn
+from datetime import date, timedelta
+from typing import Any, Optional
+
+import db
+from decorators import admin_only, log_action, login_required
 
 
-# [Concept: datetime] now(), strftime(), timedelta for match scheduling
-def generate_matches() -> None:
-    """Generate round-robin match fixtures for all registered teams."""
-    conn = get_conn()
-    cursor = conn.cursor()
-    try:
-        cursor.execute("SELECT id, name FROM teams ORDER BY id;")
-        teams = cursor.fetchall()
-        team_count = len(teams)
-        if team_count < 2:
-            print("Cannot generate fixtures: At least 2 teams are required.")
-            return
+def generate(first_day: Optional[date] = None) -> tuple[bool, str]:
+    """Make a fixture list where every team meets every other team once.
 
-        pairs: list[tuple[int, int]] = []
-        # [Concept: Loops] Nested for loops generating all pairwise combinations
-        for i in range(team_count):
-            for j in range(i + 1, team_count):
-                pairs.append((teams[i]["id"], teams[j]["id"]))
-
-        # Shuffle fixture order randomly
-        random.shuffle(pairs)
-
-        # Clear existing unplayed fixtures or insert new round-robin schedule
-        base_date = datetime.now()
-        for idx, (t1, t2) in enumerate(pairs):
-            match_date = (base_date + timedelta(days=idx + 1)).strftime("%Y-%m-%d %H:%M")
-            # [Concept: SQLite] Parameterized INSERT query
-            cursor.execute(
-                "INSERT INTO matches (team1_id, team2_id, match_date, score1, score2, played) VALUES (?, ?, ?, 0, 0, 0);",
-                (t1, t2, match_date),
-            )
-        conn.commit()
-        print(f"Successfully generated {len(pairs)} round-robin fixtures.")
-    except sqlite3.Error as e:
-        conn.rollback()
-        print(f"Database error during fixture generation: {e}")
-    finally:
-        cursor.close()
-        conn.close()
-
-
-def list_matches() -> list[tuple]:
-    """Retrieve all match fixtures joined with team franchise names.
-
-    Returns:
-        list[tuple]: List of match tuples (id, team1, team2, match_date, score1, score2, played).
+    Each day is one round, so no team plays twice on the same day. Making the
+    list again replaces the old one, unless a score has already been entered.
     """
-    # [Concept: SQLite] JOIN query between matches and teams tables
-    conn = get_conn()
-    cursor = conn.cursor()
+    with db.transaction() as cur:
+        ids: list[Optional[int]] = [r["id"] for r in cur.execute("SELECT id FROM teams ORDER BY id;")]
+        if len(ids) < 2:
+            return False, "Add at least 2 teams first."
+        if cur.execute("SELECT 1 FROM matches WHERE played = 1;").fetchone():
+            return False, "Scores have been entered, so the fixtures can't be made again."
+        cur.execute("DELETE FROM matches;")
+
+        random.shuffle(ids)
+        if len(ids) % 2:
+            ids.append(None)  # the team paired with None rests that day
+        # [Concept: datetime] fromisoformat(), today() and timedelta
+        event = cur.execute("SELECT event_date FROM settings;").fetchone()["event_date"]
+        start = first_day or (date.fromisoformat(event) if event else date.today()) + timedelta(days=1)
+        half = len(ids) // 2
+        # [Concept: Loops] Nested loops: days, then the pairs of each day
+        for day in range(len(ids) - 1):
+            for i in range(half):
+                home, away = ids[i], ids[-1 - i]
+                if home is not None and away is not None:
+                    cur.execute(
+                        "INSERT INTO matches (team1_id, team2_id, match_date) VALUES (?, ?, ?);",
+                        (home, away, (start + timedelta(days=day)).isoformat()),
+                    )
+            ids = [ids[0], ids[-1], *ids[1:-1]]  # the first team stays, the others move round
+    return True, "Fixtures are ready."
+
+
+def all_matches() -> list[dict[str, Any]]:
+    """List matches in date order with both teams' names, colours and logos."""
+    # [Concept: SQLite] JOIN the teams table twice
+    return db.query(
+        """
+        SELECT m.*, t1.name AS team1, t2.name AS team2, t1.colour AS colour1, t2.colour AS colour2,
+               t1.logo AS logo1, t2.logo AS logo2
+        FROM matches m
+        JOIN teams t1 ON m.team1_id = t1.id
+        JOIN teams t2 ON m.team2_id = t2.id
+        ORDER BY m.match_date, m.id;
+        """
+    )
+
+
+def _change(sql: str, params: tuple, done: str) -> tuple[bool, str]:
+    """Run one UPDATE on a match and report whether the match exists."""
+    with db.transaction() as cur:
+        cur.execute(sql, params)
+        found = cur.rowcount == 1
+    return (True, done) if found else (False, "That match no longer exists.")
+
+
+def set_score(match_id: int, score1: int, score2: int) -> tuple[bool, str]:
+    """Enter or correct a score."""
+    if not (0 <= score1 <= 99 and 0 <= score2 <= 99):
+        return False, "Scores must be between 0 and 99."
+    return _change(
+        "UPDATE matches SET score1 = ?, score2 = ?, played = 1 WHERE id = ?;",
+        (score1, score2, match_id),
+        "Score saved.",
+    )
+
+
+def clear_score(match_id: int) -> tuple[bool, str]:
+    """Turn a match entered by mistake back into a fixture."""
+    return _change("UPDATE matches SET score1 = 0, score2 = 0, played = 0 WHERE id = ?;", (match_id,), "Score removed.")
+
+
+def set_date(match_id: int, day: str) -> tuple[bool, str]:
+    """Move a match to another day."""
     try:
-        cursor.execute(
-            """
-            SELECT m.id, t1.name AS team1, t2.name AS team2, m.match_date, m.score1, m.score2, m.played
-            FROM matches m
-            JOIN teams t1 ON m.team1_id = t1.id
-            JOIN teams t2 ON m.team2_id = t2.id
-            ORDER BY m.id;
-            """
-        )
-        rows = cursor.fetchall()
-        return [tuple(row) for row in rows]
-    finally:
-        cursor.close()
-        conn.close()
+        clean = date.fromisoformat(day).isoformat()
+    except ValueError:
+        return False, "Choose a valid date."
+    return _change("UPDATE matches SET match_date = ? WHERE id = ?;", (clean, match_id), "Date saved.")
 
 
+@login_required
+@admin_only
+@log_action
 def enter_result() -> None:
-    """Prompt CLI administrator to record the outcome of an unplayed match fixture."""
-    conn = get_conn()
-    cursor = conn.cursor()
+    """Ask for a score in the terminal."""
+    waiting = [m for m in all_matches() if not m["played"]]
+    if not waiting:
+        print("No matches are waiting for a score.")
+        return
+    for m in waiting:
+        print(f"[{m['id']}] {m['match_date']}  {m['team1']} v {m['team2']}")
     try:
-        cursor.execute(
-            """
-            SELECT m.id, t1.name AS team1, t2.name AS team2, m.match_date
-            FROM matches m
-            JOIN teams t1 ON m.team1_id = t1.id
-            JOIN teams t2 ON m.team2_id = t2.id
-            WHERE m.played = 0
-            ORDER BY m.id;
-            """
-        )
-        unplayed = cursor.fetchall()
-        if not unplayed:
-            print("No pending matches found to record results for.")
-            return
-
-        print("\n--- Unplayed Matches ---")
-        for m in unplayed:
-            print(f"[{m['id']}] {m['team1']} vs {m['team2']} ({m['match_date']})")
-
-        try:
-            match_id = int(input("\nEnter Match ID: ").strip())
-            s1 = int(input("Enter Score for Team 1: ").strip())
-            s2 = int(input("Enter Score for Team 2: ").strip())
-        except ValueError:
-            print("Invalid input. Scores and Match ID must be integers.")
-            return
-
-        cursor.execute(
-            "UPDATE matches SET score1 = ?, score2 = ?, played = 1 WHERE id = ?;",
-            (s1, s2, match_id),
-        )
-        conn.commit()
-        print(f"Match {match_id} result saved: {s1} - {s2}.")
-    except sqlite3.Error as e:
-        conn.rollback()
-        print(f"Database error updating match: {e}")
-    finally:
-        cursor.close()
-        conn.close()
-
-
-def enter_result_web(match_id: int, s1: int, s2: int) -> None:
-    """Record a match fixture score originating from the web frontend.
-
-    Args:
-        match_id: Target fixture ID.
-        s1: Score of team 1.
-        s2: Score of team 2.
-    """
-    conn = get_conn()
-    cursor = conn.cursor()
-    try:
-        # [Concept: SQLite] Parameterized UPDATE query
-        cursor.execute(
-            "UPDATE matches SET score1 = ?, score2 = ?, played = 1 WHERE id = ?;",
-            (int(s1), int(s2), int(match_id)),
-        )
-        conn.commit()
-    except sqlite3.Error:
-        conn.rollback()
-    finally:
-        cursor.close()
-        conn.close()
+        match_id = int(input("Match number: "))
+        score1 = int(input("Goals for the first team: "))
+        score2 = int(input("Goals for the second team: "))
+    except ValueError:
+        print("Enter whole numbers.")
+        return
+    print(set_score(match_id, score1, score2)[1])

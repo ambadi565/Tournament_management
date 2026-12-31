@@ -5,8 +5,12 @@ import functools
 import time
 import os
 from datetime import datetime
-from typing import Any, Callable
-from flask import session, redirect, url_for, flash
+from typing import Any, Callable, Optional
+
+from flask import flash, g, redirect, session, url_for
+
+import auth
+import db
 
 
 def get_current_user_info() -> tuple[str, str]:
@@ -15,13 +19,7 @@ def get_current_user_info() -> tuple[str, str]:
     Returns:
         tuple[str, str]: (username, role)
     """
-    try:
-        from auth import current_user
-        username = current_user.get("name") or "anonymous"
-        role = current_user.get("role") or "none"
-        return str(username), str(role)
-    except (ImportError, AttributeError):
-        return "anonymous", "none"
+    return auth.current_user["name"] or "anonymous", auth.current_user["role"] or "none"
 
 
 # [Concept: Decorators] Access control decorator for CLI authentication
@@ -37,9 +35,8 @@ def login_required(func: Callable[..., Any]) -> Callable[..., Any]:
     # [Concept: *args and **kwargs] Arbitrary arguments forwarding
     @functools.wraps(func)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
-        from auth import current_user
-        if not current_user.get("name"):
-            print("Access denied: You must be logged in to perform this action.")
+        if not auth.current_user["name"]:
+            print("Log in first.")
             return None
         return func(*args, **kwargs)
 
@@ -58,9 +55,8 @@ def admin_only(func: Callable[..., Any]) -> Callable[..., Any]:
     """
     @functools.wraps(func)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
-        from auth import current_user
-        if current_user.get("role") != "admin":
-            print("Access denied: Admin privileges required.")
+        if auth.current_user["role"] != "admin":
+            print("Only the auction manager can do that.")
             return None
         return func(*args, **kwargs)
 
@@ -82,7 +78,7 @@ def log_action(func: Callable[..., Any]) -> Callable[..., Any]:
         username, _ = get_current_user_info()
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         log_entry = f"{now_str} | {username} | {func.__name__}\n"
-        log_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "actions.log")
+        log_path = os.path.join(db.DATA_DIR, "actions.log")
         try:
             with open(log_path, "a", encoding="utf-8") as f:
                 f.write(log_entry)
@@ -114,41 +110,35 @@ def timer(func: Callable[..., Any]) -> Callable[..., Any]:
     return wrapper
 
 
-# [Concept: Decorators] Web session login verification decorator
-def web_login_required(func: Callable[..., Any]) -> Callable[..., Any]:
-    """Ensure the web request has an active user session.
-
-    Args:
-        func: The view function to decorate.
-
-    Returns:
-        Wrapped view function.
-    """
-    @functools.wraps(func)
-    def wrapper(*args: Any, **kwargs: Any) -> Any:
-        if not session.get("username"):
-            flash("Please log in to access this page.", "warning")
-            return redirect(url_for("login"))
-        return func(*args, **kwargs)
-
-    return wrapper
+def web_user() -> Optional[dict[str, Any]]:
+    """Return the person logged in to the website, checked against the database once per request."""
+    if "user" not in g:
+        username = session.get("username")
+        valid = bool(username) and session.get("mark") == auth.session_mark(username)
+        g.user = auth.get_user(username) if valid else None
+    return g.user
 
 
-# [Concept: Decorators] Web session admin role authorization decorator
-def web_admin_only(func: Callable[..., Any]) -> Callable[..., Any]:
-    """Ensure the web request has admin privileges in session.
+# [Concept: Decorators] Decorator factory: checks the website login and, if given, the role
+def web_login_required(role: Optional[str] = None) -> Callable[..., Any]:
+    """Allow a page only to people who are logged in, and only with the given role."""
 
-    Args:
-        func: The view function to decorate.
+    def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
+        @functools.wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            user = web_user()
+            if user is None:
+                flash("Log in to open that page.", "info")
+                return redirect(url_for("login"))
+            if role and user["role"] != role:
+                flash("Your login can't open that page.", "error")
+                return redirect(url_for("index"))
+            return func(*args, **kwargs)
 
-    Returns:
-        Wrapped view function.
-    """
-    @functools.wraps(func)
-    def wrapper(*args: Any, **kwargs: Any) -> Any:
-        if session.get("role") != "admin":
-            flash("Admin access required for this action.", "danger")
-            return redirect(url_for("dashboard"))
-        return func(*args, **kwargs)
+        return wrapper
 
-    return wrapper
+    return decorator
+
+
+web_admin_only = web_login_required("admin")
+web_captain_only = web_login_required("captain")

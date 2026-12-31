@@ -23,3 +23,9 @@ tournament/tournament.db-*
 # OS and editor files
 .DS_Store
 .vscode/
+
+# Site data created while running
+tournament/secret.key
+tournament/uploads/
+tournament/exports/
+tournament/actions.log

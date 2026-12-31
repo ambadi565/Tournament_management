@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Tournament Manager</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..110,400..900&display=swap">
+<style>
+:root{
+  --red:#d3132b; --red-dark:#a90d20; --red-tint:#fdecee; --ink:#15161b; --ink-2:#23252d;
+  --muted:#5d606b; --rule:#dfe1e6; --field:#868a96; --soft:#f3f4f6; --white:#fff;
+  --good:#137a3a; --good-tint:#e6f5ec; --r:10px; --ease:cubic-bezier(.16,1,.3,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:400 1rem/1.5 Archivo,"Arial Narrow",Arial,sans-serif;color:var(--ink);background:var(--white);font-variant-numeric:tabular-nums}
+h1,h2,h3,.big{font-stretch:80%;font-weight:800;line-height:1.05;letter-spacing:-.01em;text-wrap:balance}
+h1{font-size:2.75rem}h2{font-size:1.5rem}h3{font-size:1.125rem}
+a{color:var(--red)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid #f59aa6;outline-offset:2px}
+::selection{background:#f9c4cb}
+ul,ol{list-style:none}
+.muted{color:var(--muted)}
+.wrap{width:min(1160px,100% - 3rem);margin-inline:auto}
+
+/* mockup-only bar */
+.mock{display:flex;align-items:center;gap:1rem;padding:0 1rem;background:#e9eaee;font-size:.8125rem;overflow-x:auto;white-space:nowrap}
+.mock b{flex:none}
+.mock a{color:#3b3e48;text-decoration:none;line-height:40px}
+.mock a:hover{text-decoration:underline}
+.mock a[aria-current]{color:var(--red-dark);font-weight:700}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:44px;padding:.5rem 1.25rem;border:2px solid var(--red);border-radius:var(--r);background:var(--red);color:#fff;font-weight:700;text-decoration:none;cursor:pointer;white-space:nowrap;transition:background-color .15s,border-color .15s,transform .15s}
+.btn:hover{background:var(--red-dark);border-color:var(--red-dark)}
+.btn:active{transform:translateY(1px)}
+.btn.line{background:#fff;color:var(--ink);border-color:var(--rule)}
+.btn.line:hover{border-color:var(--ink)}
+.btn.on-red{background:#fff;color:var(--red-dark);border-color:#fff}
+.btn.on-red:hover{background:var(--red-tint)}
+.btn.ghost{background:none;color:#fff;border-color:#f08d99}
+.btn.ghost:hover{border-color:#fff;background:var(--red-dark)}
+.btn.good{background:var(--good);border-color:var(--good)}
+.btn.good:hover{background:#0e5f2c;border-color:#0e5f2c}
+.btn:disabled{background:var(--soft);border-color:var(--rule);color:#6d707b;cursor:not-allowed;transform:none}
+.btn kbd{font:600 .75rem/1 Archivo,sans-serif;padding:.2rem .35rem;border:1px solid currentColor;border-radius:4px;opacity:.75}
+
+/* site header */
+.site{border-bottom:1px solid var(--rule)}
+.site .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 2rem;min-height:68px}
+.brand{display:flex;align-items:center;gap:.6rem;color:inherit;text-decoration:none;font-weight:800;font-stretch:80%;font-size:1.25rem}
+.brand svg{width:26px;height:34px}
+.site nav{display:flex;gap:1.5rem;align-items:center}
+.site nav a:not(.btn){color:var(--ink);text-decoration:none;line-height:44px;font-weight:500}
+.site nav a:not(.btn):hover{color:var(--red)}
+
+/* paddle */
+.paddle{--s:64px;position:relative;display:grid;place-items:center;width:var(--s);height:var(--s);border-radius:50%;background:var(--c);color:#fff;font-weight:800;font-stretch:80%;font-size:calc(var(--s)*.46);line-height:1;flex:none;margin-bottom:calc(var(--s)*.42)}
+.paddle::after{content:"";position:absolute;top:94%;left:50%;width:18%;height:50%;translate:-50% 0;border-radius:0 0 99px 99px;background:var(--c)}
+.paddle.small{--s:30px;margin-bottom:12px}
+
+/* home */
+.hero{background:var(--red);color:#fff;overflow:hidden}
+.hero .wrap{display:grid;grid-template-columns:1.15fr 1fr;gap:3rem;align-items:stretch;min-height:500px}
+.hero-copy{align-self:center;padding-block:4rem}
+.hero h1{font-size:4.5rem;line-height:.98}
+.hero p{margin-block:1.25rem 2rem;font-size:1.1875rem;max-width:42ch;color:#ffe3e6}
+.hero-btns{display:flex;flex-wrap:wrap;gap:.75rem}
+.crowd{display:flex;justify-content:center;align-items:flex-start;padding-top:120px;margin-inline:-1rem}
+.crowd .paddle{--s:104px;margin:0 -7px;border:5px solid #fff;translate:0 var(--y);rotate:var(--a);animation:raise .9s var(--ease) backwards;animation-delay:var(--d)}
+.crowd .paddle::after{height:340%;width:16%;border:5px solid #fff;border-top:0;border-radius:0}
+@keyframes raise{from{translate:0 420px}}
+.live{background:var(--ink);color:#fff}
+.live .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.5rem;padding-block:.9rem}
+.live strong{font-weight:700}.live a{margin-left:auto;color:#ffb3bc;line-height:44px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ff4d61;margin-right:.5rem}
+.sec{padding-block:4.5rem}
+.sec>.wrap>h2,.page h1{font-size:2.5rem}
+.how{display:grid;grid-template-columns:repeat(4,1fr);gap:2rem;margin-top:2rem}
+.how li{padding-top:1rem;border-top:4px solid var(--red)}
+.how p{margin-top:.4rem;color:var(--muted)}
+.rows{margin-top:1.5rem;border-top:2px solid var(--ink)}
+.rows a{display:grid;grid-template-columns:52px 2fr 1fr 1fr auto;align-items:center;gap:1.25rem;padding:.9rem 0;border-bottom:1px solid var(--rule);color:inherit;text-decoration:none}
+.rows a:hover{background:var(--soft)}
+.crest{display:grid;place-items:center;width:52px;height:52px;border-radius:var(--r);background:var(--c);color:#fff;font-weight:800;font-stretch:78%;font-size:1.125rem;overflow:hidden}
+.rows b{font-size:1.125rem}
+.foot{border-top:1px solid var(--rule);padding-block:2rem;color:var(--muted);font-size:.875rem}
+
+/* organiser workspace */
+.page{padding-block:2.5rem 5rem}
+.tour{background:var(--red);color:#fff}
+.tour .wrap{padding-top:1.5rem}
+.tour-top{display:flex;align-items:center;gap:1rem}
+.tour h1{font-size:2rem}
+.tour .crest{background:#fff;color:var(--red-dark)}
+.tour p{color:#ffe3e6}
+.tabs{display:flex;gap:.25rem;margin-top:1.25rem;overflow-x:auto}
+.tabs a{padding:0 1.1rem;line-height:46px;color:#fff;text-decoration:none;font-weight:600;border-radius:var(--r) var(--r) 0 0;white-space:nowrap}
+.tabs a:hover{background:var(--red-dark)}
+.tabs a[aria-current]{background:#fff;color:var(--red-dark)}
+.head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:1rem;margin-bottom:1.5rem}
+.head h2{font-size:2rem}
+.join{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;justify-content:space-between;padding:1.25rem 1.5rem;border-radius:var(--r);background:var(--ink);color:#fff;margin-bottom:2.5rem}
+.join code{font:600 1.125rem Archivo,sans-serif}
+.join p{color:#c3c6d0;font-size:.9375rem}
+.join div:last-child{display:flex;gap:.6rem;flex-wrap:wrap}
+.list{border-top:2px solid var(--ink);margin-block:1rem 2.5rem}
+.list li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.7rem 0;border-bottom:1px solid var(--rule)}
+.list .grow{flex:1 1 180px}.list .grow span{display:block;font-size:.875rem;color:var(--muted)}
+.jersey{width:44px;flex:none;display:block}
+.tag{display:inline-block;padding:.15rem .6rem;border-radius:99px;background:var(--soft);font-size:.8125rem;font-weight:600}
+.tag.sold{background:var(--good-tint);color:var(--good)}
+table{width:100%;border-collapse:collapse}
+th{padding:.5rem .75rem;border-bottom:2px solid var(--ink);font-size:.8125rem;text-align:left}
+td{padding:.65rem .75rem;border-bottom:1px solid var(--rule)}
+.n{text-align:right}
+
+/* forms */
+.form{display:grid;gap:1.1rem}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1.1rem}
+label{display:grid;gap:.35rem;font-weight:600;font-size:.9375rem}
+label small{font-weight:400;color:var(--muted)}
+input,select{width:100%;min-height:46px;padding:.5rem .8rem;border:1px solid var(--field);border-radius:8px;background:#fff;font-weight:400;font-size:1rem}
+input:hover,select:hover{border-color:var(--ink)}
+.create{display:grid;grid-template-columns:1.4fr 1fr;gap:4rem;align-items:start;margin-top:2rem}
+.create fieldset{border:0;display:grid;gap:1.1rem;padding-bottom:1.75rem;margin-bottom:1.5rem;border-bottom:1px solid var(--rule)}
+.create legend{font-weight:800;font-stretch:80%;font-size:1.375rem;margin-bottom:.75rem}
+.preview{position:sticky;top:1.5rem;border-radius:16px;background:var(--red);color:#fff;padding:2rem;text-align:center}
+.preview .crest{width:92px;height:92px;margin:0 auto 1rem;font-size:2.25rem;background:#fff;color:var(--red-dark);border-radius:16px}
+.preview h2{font-size:2rem;overflow-wrap:anywhere}
+.preview p{margin-top:.5rem;color:#ffe3e6}
+.swatch{display:flex;align-items:center;gap:1rem;border:1px dashed var(--field);border-radius:8px;padding:.75rem 1rem;color:var(--muted)}
+
+/* auction control */
+.control{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(270px,1fr);gap:2.5rem;align-items:start}
+.lot{display:grid;grid-template-columns:150px 1fr auto;gap:1.5rem;align-items:center;padding:1.5rem;border-radius:16px;background:var(--ink);color:#fff}
+.lot .jersey{width:150px}
+.lot h2{font-size:2.5rem}
+.lot .muted{color:#c3c6d0}
+.stats{display:flex;gap:1.5rem;margin-top:.9rem}
+.stats dt{font-size:.8125rem;color:#c3c6d0}.stats dd{font-weight:700;font-size:1.125rem}
+.now{text-align:right;min-width:170px}
+.now .big{font-size:3.75rem;display:block}
+.lead{display:inline-block;margin-top:.4rem;padding:.25rem .75rem;border-radius:99px;background:var(--c,#3a3d48);font-weight:700;font-size:.9375rem}
+.pop{animation:pop .35s var(--ease)}@keyframes pop{from{scale:1.18}}
+.ask{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;margin:1.75rem 0 .9rem}
+.paddles{display:grid;grid-template-columns:repeat(3,1fr);gap:.85rem}
+.team{display:flex;align-items:center;gap:.9rem;text-align:left;min-height:104px;padding:.75rem 1rem;border:2px solid var(--rule);border-radius:14px;background:#fff;cursor:pointer;transition:border-color .15s,background-color .15s}
+.team .paddle{--s:50px;transition:translate .35s var(--ease),rotate .35s var(--ease)}
+.team:hover:not(:disabled){border-color:var(--c)}
+.team:hover:not(:disabled) .paddle{translate:0 -4px;rotate:-6deg}
+.team b{display:block;line-height:1.2}.team span span{display:block;font-size:.875rem;color:var(--muted)}
+.team.leading{border-color:var(--c);background:color-mix(in srgb,var(--c) 9%,#fff)}
+.team.leading .paddle{translate:0 -8px;rotate:-8deg}
+.team:disabled{cursor:not-allowed}
+.team.out{background:var(--soft)}.team.out .paddle{opacity:.4}
+.hammer{display:grid;grid-template-columns:2fr 1fr 1fr;gap:.75rem;margin-top:1.25rem}
+.hammer .btn{min-height:60px;font-size:1.125rem}
+.jump{display:flex;gap:.6rem;align-items:end;margin-top:1.25rem}
+.jump label{flex:0 1 220px}
+.side h3{margin-bottom:.5rem}
+.side .list{margin-block:0 1.75rem}
+.side .list li{font-size:.9375rem;padding:.55rem 0}
+.result{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;margin-top:1.25rem;padding:1.25rem 1.5rem;border-radius:14px;background:var(--c);color:#fff}
+.result h2{font-size:1.75rem}
+
+/* big screen */
+.screen{min-height:calc(100vh - 40px);display:grid;grid-template-rows:auto 1fr auto;background:var(--ink);color:#fff;overflow:hidden}
+.screen-top{display:flex;justify-content:space-between;padding:1.25rem 2.5rem;font-size:1.125rem;color:#c3c6d0}
+.stage{display:grid;grid-template-columns:1.25fr 1fr}
+.who{display:grid;grid-template-columns:auto 1fr;gap:2.5rem;align-items:center;padding:1rem 2.5rem}
+.who .jersey{width:min(27vw,42vh)}
+.who h1{font-size:clamp(3rem,6vw,6.5rem)}
+.who .role{font-size:1.75rem;color:#c3c6d0;margin-top:.5rem}
+.who .stats{gap:2.25rem;margin-top:1.75rem}.who .stats dt{font-size:1.125rem}.who .stats dd{font-size:2.25rem;font-stretch:80%;font-weight:800;line-height:1.1}
+.bidside{position:relative;display:flex;flex-direction:column;justify-content:flex-start;padding:3rem 2.5rem 11rem;background:var(--c,#23252d);transition:background-color .35s;overflow:hidden}
+.bidside p{font-size:1.5rem}
+.bidside .big{font-size:clamp(6rem,13vw,13rem);line-height:.95}
+.bidside .teamname{font-size:clamp(2rem,3.6vw,3.75rem);margin-top:1rem}
+.bidside .paddle{--s:120px;position:absolute;right:2.5rem;bottom:-30px;background:#fff;color:var(--c);--p:#fff;animation:up .5s var(--ease)}
+.bidside .paddle::after{background:#fff}
+@keyframes up{from{translate:0 200px}}
+.flood{grid-column:1/-1;display:grid;place-content:center;justify-items:center;text-align:center;background:var(--c);animation:flood .6s var(--ease)}
+@keyframes flood{from{clip-path:circle(0 at 75% 60%)}to{clip-path:circle(150% at 75% 60%)}}
+.flood .word{font-size:clamp(7rem,17vw,17rem);line-height:.85}
+.flood p{font-size:clamp(1.5rem,3vw,3rem);margin-top:1.5rem;font-weight:600}
+.purses{display:grid;grid-template-columns:repeat(6,1fr);background:#0c0d10}
+.purses li{padding:1rem 1.25rem;border-top:6px solid var(--c)}
+.purses b{display:block;line-height:1.2;font-size:1rem}.purses .big{font-size:1.75rem;display:block;margin-top:.25rem}
+.purses small{color:#c3c6d0;font-size:.875rem}
+
+/* phone views */
+.phone{width:min(420px,100%);margin:0 auto;min-height:calc(100vh - 40px);background:#fff}
+.on-phone{background:#d8dae0}
+.phone header{background:var(--red);color:#fff;padding:1.25rem}
+.phone header p{color:#ffe3e6}
+.phone .body{padding:1.25rem}
+.pnow{background:var(--c,var(--ink));color:#fff;padding:1.25rem;border-radius:14px;margin-bottom:1.5rem;transition:background-color .35s}
+.pnow .top{display:flex;gap:1rem;align-items:center}.pnow .jersey{width:84px}
+.pnow .big{font-size:3.5rem;display:block;margin-top:.75rem}
+
+/* squads */
+.squads{display:grid;grid-template-columns:repeat(2,1fr);gap:2.5rem 3rem}
+.squad header{display:flex;align-items:center;gap:.9rem;border-bottom:4px solid var(--c);padding-bottom:.5rem}
+.squad header .paddle{margin-bottom:14px}
+.squad header div{flex:1}
+.squad li{display:flex;justify-content:space-between;gap:1rem;padding:.5rem 0;border-bottom:1px solid var(--rule)}
+.squad .sum{display:flex;gap:1.5rem;font-size:.875rem;color:var(--muted)}
+.filters{display:flex;gap:1rem;margin-top:1.5rem;flex-wrap:wrap}.filters label{flex:1 1 260px}.filters label:last-child{flex:0 0 140px}
+.toast{position:fixed;left:50%;bottom:1.5rem;translate:-50% 0;padding:.75rem 1.25rem;border-radius:var(--r);background:var(--ink);color:#fff;font-weight:600;z-index:9}
+.empty{padding:1.75rem 0;color:var(--muted)}
+
+@media (max-width:1000px){
+  .control,.create{grid-template-columns:1fr;gap:2rem}.preview{position:static}
+  .stage{grid-template-columns:1fr}.who .jersey{width:150px}.purses{grid-template-columns:repeat(3,1fr)}.bidside{min-height:300px}
+}
+@media (max-width:720px){
+  .wrap{width:calc(100% - 2rem)}
+  .site nav a:not(.btn){display:none}.site .wrap{flex-wrap:nowrap;gap:.75rem;min-height:60px}.site .brand{font-size:1.0625rem;white-space:nowrap}.site .btn{padding-inline:.8rem;font-size:.875rem}
+  th,td{padding-inline:.3rem;font-size:.875rem}
+  .hero .wrap{grid-template-columns:1fr;gap:0}.hero-copy{padding-block:3rem 1.5rem}.hero h1{font-size:3.1rem}
+  .crowd{height:190px;padding-top:30px}.crowd .paddle{--s:66px;margin:0 -4px}
+  .how{grid-template-columns:1fr;gap:1.5rem}.sec{padding-block:3rem}
+  .rows a{grid-template-columns:52px 1fr;gap:.25rem 1rem}.rows a>:nth-child(n+3){grid-column:2;font-size:.9375rem}
+  .two,.squads{grid-template-columns:1fr}
+  .lot{grid-template-columns:84px 1fr;padding:1rem}.lot .jersey{width:84px}.lot h2{font-size:1.75rem}.now{grid-column:1/-1;text-align:left;display:flex;align-items:center;gap:1rem}
+  .paddles{grid-template-columns:1fr 1fr}.team{min-height:92px;padding:.6rem;gap:.6rem}.team .paddle{--s:38px}
+  .hammer{grid-template-columns:1fr 1fr}.hammer .btn:first-child{grid-column:1/-1}.btn kbd{display:none}
+  .who{grid-template-columns:1fr;padding:1rem}.purses{grid-template-columns:1fr 1fr}.screen-top{padding:1rem}
+  .ask{display:block}
+}
+@media (prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}
+@media print{.mock,.site,.tour .tabs,.btn,.foot{display:none!important}.tour{background:none;color:#000}.squad{break-inside:avoid}}
+.tight .wrap{padding-top:.5rem;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end}.tight .tabs{margin-top:.5rem}.tight h1{font-size:1.375rem}.tight p{display:none}.tight .crest{width:36px;height:36px;font-size:.8125rem;border-radius:8px}.tight .tour-top{padding-bottom:.6rem}
+.tight+.page{padding-top:1.25rem}.tight+.page .head{margin-bottom:.9rem}.tight+.page .head h2{font-size:1.5rem}
+@media (min-width:721px){.lot{grid-template-columns:120px 1fr auto;padding:1.1rem 1.5rem}.lot .jersey{width:120px}.team{min-height:92px}.ask{margin-top:1.25rem}}
+.tm{display:flex;align-items:center;gap:.75rem}abbr{text-decoration:none}
+.res{flex:1;display:grid;grid-template-columns:1fr auto 1fr;gap:1rem;align-items:center}.res b:first-child{text-align:right}.res strong{font-size:1.25rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.makeup{display:flex;flex-wrap:wrap;gap:.15rem 1rem;padding:.6rem 0 .2rem;font-size:.875rem}.makeup .none{color:#5d606b}
+@media (max-width:720px){.league .wide{display:none}.tm{gap:.5rem}}
+.framed .mock,.framed .as{display:none}.framed .screen,.framed .phone{min-height:100vh}.framed .phone{width:100%}
+.logo{width:48px;flex:none;display:block}.logo.small{width:30px}.team .logo{width:46px;transition:scale .3s var(--ease)}.team.leading .logo{scale:1.12}.team.out .logo{opacity:.45}
+.clock b{font-weight:800;font-stretch:80%;line-height:1}.clock i{display:block;height:8px;border-radius:9px;background:rgb(255 255 255/.28);overflow:hidden}.clock u{display:block;height:100%;background:#fff;border-radius:9px;transition:width .2s linear}
+.ask{align-items:center}.ask .clock{display:flex;align-items:center;gap:.75rem;flex:0 0 220px}.ask .clock b{font-size:2rem;min-width:2ch;text-align:right}.ask .clock i{flex:1;background:var(--rule)}.ask .clock u{background:var(--ink)}.ask .clock.low b{color:var(--red)}.ask .clock.low u{background:var(--red)}
+.bidside{padding-bottom:2.5rem}.bidside .logo{width:clamp(110px,13vw,220px);margin-top:1.5rem;animation:up .5s var(--ease)}
+.bidside .clock{margin-top:auto;padding-top:1.5rem;display:flex;align-items:center;gap:1.5rem}.bidside .clock b{font-size:clamp(4rem,7vw,7rem);min-width:2ch}.bidside .clock i{flex:1;height:16px}.clock.low b{animation:beat 1s infinite}@keyframes beat{50%{scale:1.12}}
+.flood .logo{width:clamp(110px,12vw,200px);margin-bottom:1.5rem}
+.pnow .clock,.holds .clock{display:flex;align-items:center;gap:.75rem;margin-top:.75rem}.pnow .clock b,.holds .clock b{font-size:2rem;min-width:2ch}.pnow .clock i,.holds .clock i{flex:1}
+.as{padding:.75rem 1.25rem;background:#e9eaee;font-size:.8125rem}
+.cap header{display:flex;align-items:center;gap:1rem;background:var(--c)}.cap header p{color:#fff}
+.capp{display:flex;gap:1.1rem;align-items:center;margin-bottom:1.25rem}.capp .jersey{width:92px}.capp h2{font-size:1.75rem}
+.holds{display:flex;flex-wrap:wrap;align-items:center;gap:0 1rem;padding:1.1rem 1.25rem;border-radius:14px;background:var(--l);color:#fff;transition:background-color .3s}.holds .logo{width:58px}.holds .big{font-size:3.25rem;display:block}.holds .clock{flex:1 0 100%}
+.act{display:grid;gap:.75rem;margin-top:1.25rem;text-align:center}.act .say{font-size:1.375rem;font-weight:800;font-stretch:80%;line-height:1.15}
+.bidbtn{min-height:84px;font-size:1.75rem;font-stretch:80%;font-weight:800;border-radius:14px}.nobtn{min-height:56px;font-size:1.125rem}
+.demo .wrap{width:min(1400px,100% - 3rem)}.demo-grid{display:grid;grid-template-columns:minmax(0,1fr) 270px 270px;gap:1.5rem;align-items:start}.demo-grid h3{margin-bottom:.6rem}.fr{overflow:hidden;border-radius:12px;border:1px solid var(--field)}.fr.ph{border:6px solid var(--ink);border-radius:26px}.fr iframe{border:0;transform-origin:0 0;display:block}.demo .hammer{margin-top:0}.hammer.one{grid-template-columns:1fr}
+@media (max-width:1000px){.demo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.demo-grid>:first-child{grid-column:1/-1}}
+@media (max-width:720px){.demo .wrap{width:calc(100% - 2rem)}.demo-grid{gap:.75rem}.ask .clock{margin-top:.75rem}}
+.holder{display:flex;align-items:center;gap:1.5rem;margin-top:1.5rem}.bidside .holder .logo{width:clamp(90px,10vw,190px);margin:0}.bidside .holder .teamname{margin:0;line-height:1.05}.bidside{padding-top:2rem;padding-bottom:1.75rem}.bidside .clock b{font-size:clamp(3.5rem,6vw,6.5rem)}
+.demo-grid>*{min-width:0}
+</style>
+</head>
+<body>
+<div class="mock"><b>Mockup, sample data</b><span id="mocknav" style="display:flex;gap:1rem"></span><a href="#home" onclick="localStorage.removeItem('mockup-auction-2');location.reload()">Start over</a></div>
+<div id="app"></div>
+<script>
+const TEAMS=[
+ ['Harbour Hawks','#1d4ed8','Nadia Rahman'],['Hilltop Royals','#6d28d9','Joseph Mathew'],['River Kings','#0f766e','Anil Varma'],
+ ['Coastal Chargers','#b8430a','Fathima Noor'],['Valley Tigers','#8a5a00','Suresh Pillai'],['Metro Strikers','#b0125b','Dev Menon']
+].map(([name,c,owner],i)=>({id:i,no:i+1,name,c,owner,purse:10000,squad:[]}));
+const P=(name,role,no,m,r,w)=>({name,role,no,m,r,w,base:200,status:'waiting'});
+const PLAYERS=[
+ P('Arjun Nair','Forward',9,42,31,12),P('Rizwan Ali','Defender',4,38,3,5),P('Kiran Das','Midfielder',10,51,18,27),P('Vishnu Raj','Goalkeeper',1,33,14,96),P('Sameer Khan','Forward',11,29,17,8),
+ P('Rohan Thomas','Midfielder',8,47,12,21),P('Aditya Menon','Forward',7,36,22,9),P('Faisal Rahim','Defender',5,40,2,4),P('Manu Krishnan','Midfielder',6,28,5,11),P('Jobin George','Goalkeeper',21,31,11,84),
+ P('Nikhil Shetty','Defender',3,44,4,7),P('Harish Kumar','Forward',19,25,13,3),P('Ashwin Babu','Midfielder',14,39,9,16),P('Tariq Aziz','Defender',2,35,1,6),P('Gokul Prasad','Forward',17,22,10,5),P('Sanjay Iyer','Midfielder',16,30,6,13)];
+const PENDING=[P('Abin Varghese','Forward',27,14,6,2),P('Imran Sheikh','Goalkeeper',13,19,7,52)];
+const POSITIONS=['Goalkeeper','Defender','Midfielder','Forward'];
+const statNames=role=>role==='Goalkeeper'?['Clean sheets','Saves']:['Goals','Assists'];
+const statLine=p=>{const n=statNames(p.role);return [p.m+(p.m===1?' match':' matches'),...[p.r,p.w].map((v,i)=>v+' '+(v===1?n[i].slice(0,-1):n[i]).toLowerCase())].join(', ')};
+const RESULTS=[[2,3,4,1,'30 Jan'],[3,1,1,0,'30 Jan'],[0,1,1,1,'31 Jan'],[2,2,3,0,'6 Feb'],[0,2,5,1,'6 Feb']];
+const table=()=>TEAMS.map(t=>{const x={t,p:0,w:0,d:0,l:0,gf:0,ga:0};RESULTS.forEach(([a,ga,b,gb])=>{if(a!==t.id&&b!==t.id)return;const[f,g]=a===t.id?[ga,gb]:[gb,ga];x.p++;x.gf+=f;x.ga+=g;x[f>g?'w':f<g?'l':'d']++});x.gd=x.gf-x.ga;x.pts=x.w*3+x.d;return x}).sort((a,b)=>b.pts-a.pts||b.gd-a.gd||b.gf-a.gf);
+const SQUAD_MIN=8;
+[[0,3,1900],[1,0,1200],[2,5,2600],[3,1,800],[4,4,1400]].forEach(([p,t,a])=>give(p,t,a));
+const S={cur:5,bids:[],done:null,round:1,log:[4,3,2,1,0],pass:[],end:0};
+const secs=()=>Math.max(3,+draft.timer||15);
+const timeUp=()=>S.bids.length>0&&Date.now()>=S.end;
+const KEY='mockup-auction-2';
+function save(){localStorage.setItem(KEY,JSON.stringify({S,PLAYERS,PENDING,draft,teams:TEAMS.map(t=>[t.purse,t.squad])}))}
+function load(){const j=localStorage.getItem(KEY);if(!j)return;const d=JSON.parse(j);Object.assign(S,d.S);Object.assign(draft,d.draft);PLAYERS.splice(0,PLAYERS.length,...d.PLAYERS);PENDING.splice(0,PENDING.length,...d.PENDING);d.teams.forEach(([m,q],i)=>{TEAMS[i].purse=m;TEAMS[i].squad=q})}
+const FRAMED=self!==top;
+const PAST=[
+ ['Golden Coast League','GC','#b8430a','11-a-side','14 Mar 2026',96,94],['Northside Football Cup','NF','#0f766e','7-a-side','2 Feb 2026',72,72],
+ ['Campus Premier League','CP','#1d4ed8','11-a-side','18 Nov 2025',120,111],['Sunday Fives','SF','#6d28d9','5-a-side','6 Sep 2025',48,48],['Monsoon Football Cup','MF','#b0125b','7-a-side','22 Jun 2025',84,80]];
+let draft={name:'Malabar Premier League',format:'7-a-side',date:'2027-01-24',venue:'Town Hall',timer:15};
+
+function give(p,t,a){PLAYERS[p].status='sold';PLAYERS[p].team=t;PLAYERS[p].price=a;TEAMS[t].purse-=a;TEAMS[t].squad.push(p)}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pl=n=>n+(n===1?' player':' players');
+const f=n=>n.toLocaleString('en-IN');
+const initials=s=>esc(s.trim().split(/\s+/).map(w=>w[0]).join('').slice(0,3).toUpperCase()||'?');
+const paddle=(t,cls='')=>`<svg class="logo ${cls}" viewBox="0 0 60 70" aria-hidden="true"><path fill="${t.c}" stroke="#fff" stroke-width="3" stroke-linejoin="round" d="M30 3 56 11V36C56 52 44 62 30 67 16 62 4 52 4 36V11Z"/><path fill="#fff" fill-opacity=".22" d="M30 3 56 11V20H4V11Z"/><text x="30" y="47" text-anchor="middle" fill="#fff" font-family="Archivo,Arial,sans-serif" font-weight="800" font-size="23">${initials(t.name)}</text></svg>`;
+const clock=()=>S.bids.length&&!S.done?`<div class="clock" data-clock role="timer"><b></b><i><u></u></i></div>`:'';
+const jersey=(p,c='#d3132b')=>`<svg class="jersey" viewBox="0 0 100 104" role="img" aria-label="Jersey number ${p.no}, shown until a photo is added"><path fill="${c}" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" d="M34 5C40 13 60 13 66 5L80 11 97 32 82 46 77 41V99H23V41L18 46 3 32 20 11Z"/><path fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2.5" d="M34 5C40 17 60 17 66 5M9 38l5-5M91 38l-5-5"/><text x="50" y="69" text-anchor="middle" fill="#fff" font-family="Archivo,Arial,sans-serif" font-weight="800" font-size="36">${p.no}</text></svg>`;
+const brand=`<a class="brand" href="#home"><svg viewBox="0 0 26 34" aria-hidden="true"><rect x="10.5" y="18" width="5" height="16" rx="2.5" fill="#d3132b"/><circle cx="13" cy="13" r="13" fill="#d3132b"/><path d="M7.5 13.5l4 4 7.500-8.500" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Tournament Manager</a>`;
+const site=()=>`<header class="site"><div class="wrap">${brand}<nav><a href="#home">Home</a><a href="#past">Past auctions</a><a href="#players">My tournament</a><a class="btn" href="#create">Host an auction</a></nav></div></header>`;
+const foot=`<footer class="foot"><div class="wrap">Tournament Manager</div></footer>`;
+
+const step=a=>a<1000?100:a<3000?200:500;
+const top_=()=>S.bids.at(-1);
+const nextBid=()=>S.bids.length?top_().a+step(top_().a):PLAYERS[S.cur].base;
+const maxBid=t=>t.purse-Math.max(0,SQUAD_MIN-t.squad.length-1)*200;
+const left=()=>PLAYERS.filter(p=>p.status==='waiting').length;
+const sold=()=>PLAYERS.filter(p=>p.status==='sold').length;
+
+const workspace=(tab,body)=>`${tab==='auction'?'':site()}<div class="tour${tab==='auction'?' tight':''}"><div class="wrap"><div class="tour-top"><span class="crest">${initials(draft.name)}</span><div><h1>${esc(draft.name)}</h1><p>${esc(draft.format)} football, ${esc(new Date(draft.date).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}))}, ${esc(draft.venue)}</p></div></div>
+<nav class="tabs" aria-label="Tournament">${[['players','Players'],['teams','Teams'],['auction','Auction'],['squads','Squads'],['matches','Matches']].map(([h,l])=>`<a href="#${h}"${h===tab?' aria-current="page"':''}>${l}</a>`).join('')}</nav></div></div><main class="page"><div class="wrap">${body}</div></main>`;
+const stat=p=>`<dl class="stats"><div><dt>Matches</dt><dd>${p.m}</dd></div>${statNames(p.role).map((n,i)=>`<div><dt>${n}</dt><dd>${[p.r,p.w][i]}</dd></div>`).join('')}</dl>`;
+
+const V={
+home:()=>`${site()}<main><section class="hero"><div class="wrap"><div class="hero-copy"><h1>Host your football player auction</h1><p>Set up your teams, let players join from a link, and run the bidding on a big screen.</p><div class="hero-btns"><a class="btn on-red" href="#create">Host an auction</a><a class="btn ghost" href="#past">See past auctions</a></div></div>
+<div class="crowd" aria-hidden="true">${[[60,-9],[10,-3],[95,4],[-20,-2],[50,5],[5,9]].map(([y,a],i)=>`<span class="paddle" style="--c:${TEAMS[i].c};--y:${y}px;--a:${a}deg;--d:${i*70}ms">${i+1}</span>`).join('')}</div></div></section>
+<div class="live"><div class="wrap"><span><span class="dot"></span><strong>Live now</strong></span><span>${esc(draft.name)}, ${sold()} of ${PLAYERS.length} players sold</span><a href="#follow">Follow the auction</a></div></div>
+<section class="sec"><div class="wrap"><h2>From sign-up to squads</h2><ol class="how"><li><h3>Create the tournament</h3><p>Add a logo and set the budget, squad size and bid steps.</p></li><li><h3>Share the join link</h3><p>Players send their own photo, position and stats. You approve them.</p></li><li><h3>Run the auction</h3><p>Captains bid from their phones. The big screen shows who leads and how long is left.</p></li><li><h3>Print the squads</h3><p>Every team gets a list with prices and money left. Fixtures come next.</p></li></ol></div></section>
+<section class="sec" style="padding-top:0"><div class="wrap"><h2>Recent auctions</h2>${pastRows(PAST.slice(0,3))}</div></section></main>${foot}`,
+
+past:()=>`${site()}<main class="page"><div class="wrap"><h1>Past auctions</h1><div class="filters"><label>Search<input id="q" type="search" placeholder="Tournament name"></label><label>Year<select id="yr"><option value="">All</option><option>2026</option><option>2025</option></select></label></div><div id="pr">${pastRows(PAST)}</div></div></main>${foot}`,
+
+create:()=>`${site()}<main class="page"><div class="wrap"><h1>Create your tournament</h1><div class="create"><form data-form="create">
+<fieldset><legend>The basics</legend><label>Tournament name<input name="name" required value="${esc(draft.name)}"></label><div class="two"><label>Match format<select name="format">${['5-a-side','7-a-side','11-a-side'].map(s=>`<option${s===draft.format?' selected':''}>${s}</option>`).join('')}</select></label><label>Auction date<input name="date" type="date" required value="${draft.date}"></label></div><label>Venue<input name="venue" required value="${esc(draft.venue)}"></label><label>Logo<span class="swatch">Drop an image here, or choose a file</span></label></fieldset>
+<fieldset><legend>Auction rules</legend><div class="two"><label>Budget per team<input type="number" value="10000"></label><label>Show money as<select><option>Points</option><option>₹</option><option>$</option></select></label><label>Smallest squad<input type="number" value="8"></label><label>Largest squad<input type="number" value="15"></label><label>Base price<input type="number" value="200"></label><label>Bid timer, in seconds<input name="timer" type="number" min="3" max="120" required value="${esc(draft.timer)}"></label></div>
+<div><strong>Bid steps</strong><table><thead><tr><th>When the bid is</th><th class="n">It goes up by</th></tr></thead><tbody><tr><td>Below 1,000</td><td class="n">100</td></tr><tr><td>1,000 to 2,999</td><td class="n">200</td></tr><tr><td>3,000 and above</td><td class="n">500</td></tr></tbody></table></div></fieldset>
+<button class="btn">Create tournament</button></form><aside class="preview" aria-label="Preview" id="pv">${preview()}</aside></div></div></main>`,
+
+players:()=>workspace('players',`<div class="join"><div><p>Send this link to your players</p><code>your-site.com/join/malabar</code></div><div><button class="btn" data-a="copy">Copy link</button><a class="btn line" href="#join">See what they see</a></div></div>
+<h2>Waiting for approval (${PENDING.length})</h2><ul class="list">${PENDING.map((p,i)=>`<li>${jersey(p,'#5d606b')}<div class="grow"><b>${esc(p.name)}</b><span>${esc(p.role)}, ${statLine(p)}</span></div><button class="btn" data-a="approve" data-i="${i}" aria-label="Approve ${esc(p.name)}">Approve</button><button class="btn line" data-a="decline" data-i="${i}" aria-label="Decline ${esc(p.name)}">Decline</button></li>`).join('')||'<li class="empty">Nobody is waiting. New sign-ups appear here.</li>'}</ul>
+<h2>In the auction (${PLAYERS.length})</h2><ul class="list">${PLAYERS.map(p=>`<li>${jersey(p,p.status==='sold'?TEAMS[p.team].c:undefined)}<div class="grow"><b>${esc(p.name)}</b><span>${esc(p.role)}, ${statLine(p)}</span></div>${p.status==='sold'?`<span class="tag sold">${TEAMS[p.team].name}, ${f(p.price)}</span>`:`<span class="tag">${p.status==='unsold'?'Unsold':'Base '+f(p.base)}</span>`}</li>`).join('')}</ul>`),
+
+teams:()=>workspace('teams',`<div class="head"><h2>Teams</h2><button class="btn" data-a="toast" data-m="In the real site, this opens a form for the team's name, logo, colour and captain">Add a team</button></div><table><thead><tr><th>Logo</th><th>Team</th><th>Captain</th><th class="n">Players</th><th class="n">Budget left</th></tr></thead><tbody>${TEAMS.map(t=>`<tr><td>${paddle(t,'small')}</td><td><b>${t.name}</b></td><td>${t.owner}</td><td class="n">${t.squad.length}</td><td class="n">${f(t.purse)}</td></tr>`).join('')}</tbody></table>`),
+
+auction:()=>{
+ const p=PLAYERS[S.cur],b=top_(),lt=b&&TEAMS[b.t];
+ let main;
+ if(!p){const u=PLAYERS.filter(x=>x.status==='unsold').length;main=`<div class="join" style="margin:0"><div><h2>${u?`Round ${S.round} is over`:'The auction is over'}</h2><p>${u?`${u} unsold. You can bring them back for another round.`:'Every player has a team.'}</p></div><div>${u?`<button class="btn" data-a="again">Start round ${S.round+1}</button>`:''}<a class="btn line" href="#squads">View squads</a></div></div>`}
+ else main=`<section class="lot" aria-live="polite">${jersey(p,lt?.c)}<div><h2>${esc(p.name)}</h2><p class="muted">${esc(p.role)}</p>${stat(p)}</div><div class="now"><span class="muted">${b?'Current bid':'Base price'}</span><strong class="big pop">${f(b?b.a:p.base)}</strong><span class="lead" style="${lt?`--c:${lt.c}`:''}">${lt?lt.name:'No bids yet'}</span></div></section>`+
+ (S.done?`<div class="result" style="--c:${S.done.sold?TEAMS[S.done.t].c:'#5d606b'}"><h2>${S.done.sold?`Sold to ${TEAMS[S.done.t].name} for ${f(S.done.a)}`:'Unsold'}</h2><button class="btn on-red" data-a="next" data-k="next">Next player <kbd>N</kbd></button></div>`
+ :`<div class="ask"><h3>${timeUp()?`Time's up. ${lt.name} win at ${f(b.a)}`:b?`${lt.name} lead. Next bid is ${f(nextBid())}`:`Waiting for the first bid of ${f(nextBid())}`}</h3>${clock()}</div>
+ <div class="hammer"><button class="btn good" data-a="sold" data-k="sold"${timeUp()?'':' disabled'}>Sold <kbd>S</kbd></button>${b?'<button class="btn line" data-a="restart" data-k="restart">Restart timer <kbd>R</kbd></button>':'<button class="btn line" data-a="unsold" data-k="unsold">Unsold <kbd>U</kbd></button>'}<button class="btn line" data-a="undo" data-k="undo"${b?'':' disabled'}>Undo bid <kbd>Z</kbd></button></div>
+ <p class="muted" style="margin:1.5rem 0 .75rem">Captains bid on their phones. If a phone stops working, click the team here to bid for them.</p>
+ <div class="paddles">${TEAMS.map(t=>{const lead=b&&b.t===t.id,out=!lead&&maxBid(t)<nextBid();return `<button class="team${lead?' leading':''}${out?' out':''}" style="--c:${t.c}" data-a="bid" data-t="${t.id}" data-n="${nextBid()}" data-k="t${t.id}"${lead||out||timeUp()?' disabled':''}>${paddle(t)}<span><b>${t.name}</b><span>${lead?'Leading':out?`Can only go to ${f(maxBid(t))}`:S.pass.includes(t.id)?'Said no':`${f(t.purse)} left`}</span></span></button>`}).join('')}</div>`);
+ const next=PLAYERS.map((x,i)=>[x,i]).filter(([x,i])=>x.status==='waiting'&&i!==S.cur).slice(0,4);
+ return workspace('auction',`<div class="head"><h2>${S.round>1?`Round ${S.round}: `:''}${left()} to go, ${sold()} sold</h2><a class="btn line" href="#screen">Open big screen</a></div><div class="control"><div>${main}</div><aside class="side"><h3>Coming up</h3><ul class="list">${next.map(([x])=>`<li><span class="grow"><b>${esc(x.name)}</b></span><span class="muted">${esc(x.role)}</span></li>`).join('')||'<li class="muted">No one after this player.</li>'}</ul><h3>Just sold</h3><ul class="list">${S.log.slice(0,5).map(i=>{const x=PLAYERS[i];return `<li>${paddle(TEAMS[x.team],'small')}<span class="grow"><b>${esc(x.name)}</b><span>${TEAMS[x.team].name}</span></span><b>${f(x.price)}</b></li>`}).join('')}</ul></aside></div>`)},
+
+screen:()=>{const p=PLAYERS[S.cur],b=top_(),t=b&&TEAMS[b.t];
+ const stage=S.done?`<div class="flood" style="--c:${S.done.sold?TEAMS[S.done.t].c:'#3a3d48'}">${S.done.sold?paddle(TEAMS[S.done.t]):''}<strong class="big word">${S.done.sold?'SOLD':'UNSOLD'}</strong><p>${esc(p.name)}${S.done.sold?` to ${TEAMS[S.done.t].name} for ${f(S.done.a)}`:''}</p></div>`
+ :!p?`<div class="flood" style="--c:var(--red)"><strong class="big" style="font-size:7vw">That's everyone</strong><p>${sold()} players sold</p></div>`
+ :`<div class="who">${jersey(p,t?.c)}<div><h1>${esc(p.name)}</h1><p class="role">${esc(p.role)}</p>${stat(p)}</div></div><div class="bidside" style="${t?`--c:${t.c}`:''}"><p>${b?'Current bid':'Base price'}</p><strong class="big pop">${f(b?b.a:p.base)}</strong><div class="holder">${t?paddle(t):''}<strong class="teamname">${t?t.name:'Who opens?'}</strong></div>${clock()}</div>`;
+ return `<main class="screen"><div class="screen-top"><strong>${esc(draft.name)}</strong><span>${sold()} of ${PLAYERS.length} sold</span></div><div class="stage">${stage}</div><ul class="purses">${TEAMS.map(x=>`<li style="--c:${x.c}"><b>${x.name}</b><strong class="big">${f(x.purse)}</strong><small>${pl(x.squad.length)}</small></li>`).join('')}</ul></main>`},
+
+follow:()=>{const p=PLAYERS[S.cur],b=top_(),t=S.done?.sold?TEAMS[S.done.t]:b&&TEAMS[b.t];return `<main class="phone"><header><p><span class="dot" style="background:#fff"></span>Live</p><h2>${esc(draft.name)}</h2></header><div class="body">${p?`<section class="pnow" style="${t?`--c:${t.c}`:''}" aria-live="polite"><div class="top">${jersey(p,t?.c)}<div><h2>${esc(p.name)}</h2><p>${esc(p.role)}</p></div></div><strong class="big">${f(b?b.a:p.base)}</strong><p>${S.done?(S.done.sold?`Sold to ${t.name}`:'Unsold'):t?`${t.name} leading`:'Base price, no bids yet'}</p>${clock()}</section>`:'<p class="empty">The auction has finished.</p>'}
+<h3>Teams</h3><ul class="list">${TEAMS.map(x=>`<li>${paddle(x,'small')}<span class="grow"><b>${x.name}</b><span>${pl(x.squad.length)}</span></span><b>${f(x.purse)}</b></li>`).join('')}</ul></div></main>`},
+
+bid:()=>{const me=TEAMS[+location.hash.split('-')[1]]||TEAMS[0],p=PLAYERS[S.cur],b=top_(),lt=b&&TEAMS[b.t],lead=b&&b.t===me.id,n=p&&nextBid(),poor=p&&maxBid(me)<n,no=S.pass.includes(me.id);
+ let act;
+ if(!p)act='';
+ else if(S.done)act=`<p class="say">${S.done.sold?S.done.t===me.id?`${esc(p.name)} is yours for ${f(S.done.a)}`:`Sold to ${TEAMS[S.done.t].name} for ${f(S.done.a)}`:'Nobody bought this player'}</p><p class="muted">Waiting for the next player.</p>`;
+ else if(timeUp())act=`<p class="say">${lead?`Time's up. You have the winning bid.`:`Time's up. Bidding is closed.`}</p><p class="muted">Waiting for the auction manager.</p>`;
+ else if(lead)act=`<p class="say">You have the bid</p><p class="muted">If another team goes higher, you can bid again.</p>`;
+ else if(poor)act=`<p class="say">You can't bid ${f(n)}</p><p class="muted">The most you can spend on one player is ${f(maxBid(me))}, so you can still fill your squad.</p>`;
+ else act=`<button class="btn bidbtn" data-a="bid" data-t="${me.id}" data-n="${n}" data-k="b">Bid ${f(n)}</button>${no?'<p class="muted">You said no. You can still bid until time runs out.</p>':`<button class="btn line nobtn" data-a="pass" data-t="${me.id}" data-k="no">No</button>`}`;
+ return `<main class="phone cap" style="--c:${me.c}"><label class="as">Mockup only: bid as<select data-as>${TEAMS.map(t=>`<option value="${t.id}"${t===me?' selected':''}>${t.name}</option>`).join('')}</select></label><header>${paddle(me)}<div><h2>${me.name}</h2><p>${f(me.purse)} left, ${pl(me.squad.length)}</p></div></header><div class="body">${p?`<div class="capp">${jersey(p,'#5d606b')}<div><h2>${esc(p.name)}</h2><p><b>${esc(p.role)}</b></p><p class="muted">${statLine(p)}</p><p class="muted">Base price ${f(p.base)}</p></div></div>
+ <div class="holds" style="--l:${lt?lt.c:'var(--ink)'}">${lt?paddle(lt):''}<div><p>${lt?lead?'Your bid':`${lt.name} have the bid`:'No bids yet'}</p><strong class="big pop">${f(b?b.a:p.base)}</strong></div>${clock()}</div><div class="act" aria-live="polite">${act}</div>`:'<p class="empty">The auction has finished.</p>'}</div></main>`},
+
+live:()=>`<main class="page demo"><div class="wrap"><h1>Try the bidding</h1><p class="muted" style="margin:.5rem 0 1.5rem">Bid on either phone and watch the big screen. When the time runs out, press Sold as the auction manager.</p><div class="demo-grid"><div><h3>Big screen</h3><div class="fr" data-w="1280" data-h="760"><iframe src="?f#screen" title="Big screen"></iframe></div><h3 style="margin-top:1.5rem">Auction manager</h3><div id="strip">${strip()}</div></div><div><h3>Captain 1's phone</h3><div class="fr ph" data-w="375" data-h="730"><iframe src="?f#bid-0" title="Captain 1's phone"></iframe></div></div><div><h3>Captain 2's phone</h3><div class="fr ph" data-w="375" data-h="730"><iframe src="?f#bid-3" title="Captain 2's phone"></iframe></div></div></div></div></main>`,
+
+join:()=>`<main class="phone"><header><h2>Join ${esc(draft.name)}</h2><p>${esc(draft.format)} football, ${esc(draft.venue)}</p></header><div class="body"><form class="form" data-form="join"><label>Full name<input name="name" required autocomplete="name"></label><label>Phone number<input name="tel" type="tel" autocomplete="tel"><small>Only the organiser sees this.</small></label><label>Your photo<span class="swatch">Take a photo, or choose one</span></label><div class="two"><label>Position<select name="role">${POSITIONS.map(x=>`<option${x==='Midfielder'?' selected':''}>${x}</option>`).join('')}</select></label><label>Jersey number<input name="no" type="number" min="0" max="999" required></label></div><label>Matches played<input name="m" type="number" min="0"></label><div class="two"><label><span id="s1">Goals</span><input name="r" type="number" min="0"></label><label><span id="s2">Assists</span><input name="w" type="number" min="0"></label></div><button class="btn">Send to organiser</button></form></div></main>`,
+
+joined:()=>`<main class="phone"><header><h2>You're on the list</h2><p>${esc(draft.name)}</p></header><div class="body"><p style="margin-bottom:1.25rem">The organiser will check your details before the auction.</p><a class="btn" href="#players">Now see the organiser's side</a></div></main>`,
+
+squads:()=>workspace('squads',`<div class="head"><h2>Squads</h2><button class="btn" data-a="print">Print or save as PDF</button></div><div class="squads">${TEAMS.map(t=>`<section class="squad" style="--c:${t.c}"><header>${paddle(t,'small')}<div><h3>${t.name}</h3><p class="sum"><span>${pl(t.squad.length)}</span><span>${f(10000-t.purse)} spent</span><span>${f(t.purse)} left</span></p></div></header><p class="makeup">${POSITIONS.map(x=>[x,t.squad.filter(i=>PLAYERS[i].role===x).length]).map(([x,n])=>`<span${n?'':' class="none"'}>${n} ${x.toLowerCase()}${n===1?'':'s'}</span>`).join('')}</p><ul>${t.squad.map(i=>`<li><span><b>${esc(PLAYERS[i].name)}</b> <span class="muted">${esc(PLAYERS[i].role)}</span></span><b>${f(PLAYERS[i].price)}</b></li>`).join('')||'<li class="muted">No players yet</li>'}</ul></section>`).join('')}</div>`),
+
+matches:()=>workspace('matches',`<div class="head"><h2>Points table</h2></div><table class="league"><thead><tr><th>Team</th>${[['P','Played'],['W','Won'],['D','Drawn'],['L','Lost'],['GF','Goals for'],['GA','Goals against'],['GD','Goal difference'],['Pts','Points']].map(([k,l])=>`<th class="n${/^G[FA]$/.test(k)?' wide':''}"><abbr title="${l}">${k}</abbr></th>`).join('')}</tr></thead><tbody>${table().map(x=>`<tr><td><span class="tm">${paddle(x.t,'small')}<b>${x.t.name}</b></span></td><td class="n">${x.p}</td><td class="n">${x.w}</td><td class="n">${x.d}</td><td class="n">${x.l}</td><td class="n wide">${x.gf}</td><td class="n wide">${x.ga}</td><td class="n">${x.gd>0?'+':x.gd<0?'\u2212':''}${Math.abs(x.gd)}</td><td class="n"><b>${x.pts}</b></td></tr>`).join('')}</tbody></table><p class="muted" style="margin-top:.75rem">Win 3 points, draw 1. Level teams are split by goal difference, then goals scored.</p>
+<h2 style="margin-top:2.5rem">Next fixtures</h2><ul class="list">${[[4,5,'7 Feb'],[1,2,'7 Feb'],[0,3,'13 Feb']].map(([a,b,d])=>`<li><span class="muted" style="width:60px">${d}</span><span class="grow"><b>${TEAMS[a].name}</b> v <b>${TEAMS[b].name}</b></span><button class="btn line" data-a="toast" data-m="In the real site, this is where you enter the score">Enter score</button></li>`).join('')}</ul>
+<h2 style="margin-top:2.5rem">Results</h2><ul class="list">${[...RESULTS].reverse().map(([a,x,b,y,d])=>`<li><span class="muted" style="width:60px">${d}</span><span class="res"><b>${TEAMS[a].name}</b><strong>${x} - ${y}</strong><b>${TEAMS[b].name}</b></span></li>`).join('')}</ul>`)
+};
+function strip(){const p=PLAYERS[S.cur],b=top_();if(!p)return '<p class="muted">This round is over. <a href="#auction">Open auction control</a></p>';
+ return S.done?`<div class="hammer one"><button class="btn" data-a="next">Next player</button></div>`:`<div class="hammer"><button class="btn good" data-a="sold"${timeUp()?'':' disabled'}>Sold</button>${b?'<button class="btn line" data-a="restart">Restart timer</button>':'<button class="btn line" data-a="unsold">Unsold</button>'}<button class="btn line" data-a="undo"${b?'':' disabled'}>Undo bid</button></div>`}
+function fit(){document.querySelectorAll('.fr').forEach(d=>{const w=+d.dataset.w,h=+d.dataset.h,k=d.clientWidth/w,i=d.firstElementChild;i.style.cssText=`width:${w}px;height:${h}px;transform:scale(${k})`;d.style.height=h*k+'px'})}
+let wasUp=false;
+function tick(){const l=Math.max(0,S.end-Date.now());document.querySelectorAll('[data-clock]').forEach(c=>{const n=Math.ceil(l/1000);c.querySelector('b').textContent=n;c.querySelector('u').style.width=Math.min(100,l/secs()/10)+'%';c.classList.toggle('low',n<=5)});
+ const u=timeUp();if(u!==wasUp){wasUp=u;if(LIVE.includes(view()))render(true)}}
+const LIVE=['auction','screen','follow','bid','live'];
+function pastRows(l){return `<div class="rows">${l.map(([n,i,c,s,d,p,q])=>`<a href="#squads"><span class="crest" style="--c:${c}">${i}</span><b>${n}</b><span class="muted">${s}</span><span class="muted">${d}</span><span>${q} sold${p-q?`, ${p-q} unsold`:''}</span></a>`).join('')||'<p class="empty">No auctions match. Try another name or year.</p>'}</div>`}
+function preview(){return `<span class="crest">${initials(draft.name)}</span><h2>${esc(draft.name||'Your tournament')}</h2><p>${esc(draft.format)} football player auction</p><p>${esc(draft.venue)}</p>`}
+
+const NAV=[['home','Home'],['past','Past auctions'],['create','Create tournament'],['players','Players'],['teams','Teams'],['live','Try the bidding'],['auction','Auction control'],['screen','Big screen'],['bid','Phone: captain bids'],['follow','Phone: follow live'],['join','Phone: player joins'],['squads','Squads'],['matches','Matches']];
+const view=()=>{const v=location.hash.slice(1).split('-')[0];return V[v]?v:'home'};
+function render(keep){const v=view();if(keep&&v==='live'&&document.getElementById('strip')){document.getElementById('strip').innerHTML=strip();return}
+ const k=document.activeElement?.dataset?.k;
+ document.getElementById('mocknav').innerHTML=NAV.map(([h,l])=>`<a href="#${h}"${h===v?' aria-current="page"':''}>${l}</a>`).join('');
+ document.getElementById('app').innerHTML=V[v]();document.body.classList.toggle('on-phone',['follow','join','joined','bid'].includes(v));fit();tick();
+ if(keep&&k)(document.querySelector(`[data-k="${k}"]:not(:disabled)`)||document.querySelector('[data-k=next]')||document.querySelector('[data-k=sold]:not(:disabled)'))?.focus({preventScroll:true});
+ if(!keep)scrollTo(0,0)}
+let tt;function toast(m){document.querySelector('.toast')?.remove();const d=document.createElement('div');d.className='toast';d.role='status';d.textContent=m;document.body.append(d);clearTimeout(tt);tt=setTimeout(()=>d.remove(),3500)}
+const ACT={
+ bid(d){const t=TEAMS[+d.t];if(!PLAYERS[S.cur]||S.done||timeUp()||top_()?.t===t.id||maxBid(t)<nextBid())return;if(d.n&&+d.n!==nextBid())return toast('Someone bid first. Check the new price.');S.bids.push({t:t.id,a:nextBid()});S.pass=S.pass.filter(x=>x!==t.id);S.end=Date.now()+secs()*1000},
+ pass(d){if(!S.pass.includes(+d.t))S.pass.push(+d.t)},
+ restart(){if(S.bids.length&&!S.done)S.end=Date.now()+secs()*1000},
+ undo(){if(!S.done){S.bids.pop();S.end=Date.now()+secs()*1000}},
+ sold(){const b=top_();if(!b||S.done||!timeUp())return;give(S.cur,b.t,b.a);S.log.unshift(S.cur);S.done={sold:true,...b}},
+ unsold(){if(top_()||S.done||!PLAYERS[S.cur])return;PLAYERS[S.cur].status='unsold';S.done={sold:false}},
+ next(){if(!S.done)return;S.done=null;S.bids=[];S.pass=[];const i=PLAYERS.findIndex(p=>p.status==='waiting');S.cur=i},
+ again(){PLAYERS.forEach(p=>{if(p.status==='unsold')p.status='waiting'});S.round++;S.cur=PLAYERS.findIndex(p=>p.status==='waiting')},
+ approve(d){const[p]=PENDING.splice(+d.i,1);PLAYERS.push(p);if(S.cur<0)S.cur=PLAYERS.length-1;toast(`${p.name} is in the auction`)},
+ decline(d){const[p]=PENDING.splice(+d.i,1);toast(`${p.name} was declined`)},
+ copy(){toast('Link copied')},toast(d){toast(d.m)},print(){window.print()}
+};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;load();ACT[b.dataset.a](b.dataset);save();render(true)});
+document.addEventListener('change',e=>{if(e.target.matches('[data-as]'))location.hash='bid-'+e.target.value});
+addEventListener('storage',e=>{if(e.key!==KEY)return;if(!e.newValue)return location.reload();load();if([...LIVE,'players','teams','squads'].includes(view()))render(true)});
+addEventListener('resize',fit);setInterval(tick,200);
+document.addEventListener('submit',e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target)),k=e.target.dataset.form;
+ if(k==='create'){Object.assign(draft,d);save();location.hash='players'}
+ if(k==='join'){PENDING.push(P(d.name,d.role,+d.no,+d.m||0,+d.r||0,+d.w||0));save();location.hash='joined'}});
+document.addEventListener('input',e=>{const x=e.target;if(x.name==='role')statNames(x.value).forEach((n,i)=>document.getElementById('s'+(i+1)).textContent=n);
+ if(x.form?.dataset.form==='create'&&x.name){draft[x.name]=x.value;document.getElementById('pv').innerHTML=preview()}
+ if(x.id==='q'||x.id==='yr'){const q=document.getElementById('q').value.toLowerCase(),y=document.getElementById('yr').value;document.getElementById('pr').innerHTML=pastRows(PAST.filter(p=>(p[0]).toLowerCase().includes(q)&&p[4].includes(y)))}});
+document.addEventListener('keydown',e=>{if(!['auction','screen','follow'].includes(view())||/INPUT|SELECT/.test(e.target.tagName)||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();
+ const a=k>='1'&&k<='6'&&k.length===1?['bid',{t:k-1}]:{s:['sold'],u:['unsold'],z:['undo'],r:['restart'],n:['next']}[k];if(a){load();ACT[a[0]](a[1]||{});save();render(true)}});
+addEventListener('hashchange',()=>{document.querySelector('.toast')?.remove();render()});if(FRAMED)document.body.classList.add('framed');load();render();
+</script>
+</body>
+</html>
