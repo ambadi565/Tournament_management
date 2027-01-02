@@ -13,6 +13,6 @@
     <p class="makeup">{% for p, code in positions.items() %}{% set n = t.players|selectattr('position', 'equalto', p)|list|length %}<span{% if not n %} class="muted"{% endif %}><abbr title="{{ p }}">{{ code }}</abbr> {{ n }}</span>{% endfor %}</p>
     <ul>{% for p in t.players %}<li><span><b>{{ p.name }}</b> <span class="muted">{{ p.position }}{% if p.college %}, {{ p.college }}{% endif %}</span></span><b>{{ 'Captain' if p.status == 'captain' else '{:,}'.format(p.price) }}</b></li>{% endfor %}</ul>
   </section>
-  {% else %}<p class="empty">Teams appear here once the manager adds them.</p>{% endfor %}
+  {% else %}<p class="empty">Teams appear here once the auctioneer adds them.</p>{% endfor %}
 </div>
 {% endblock %}

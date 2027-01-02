@@ -14,7 +14,7 @@ pip install -r requirements.txt
 python make_admin.py
 ```
 
-`make_admin.py` asks for the auction manager's username and password. Run it again to reset a forgotten password.
+`make_admin.py` asks for the auctioneer's username and password. Run it again to reset a forgotten password.
 
 ## Start the site
 
@@ -57,22 +57,22 @@ export TOURNAMENT_DB=/tmp/auction-demo/demo.db && mkdir -p /tmp/auction-demo && 
 
 ## Before the auction
 
-1. Log in as the manager and open **Setup**. Choose the budget, base price, squad sizes and timer.
+1. Log in as the auctioneer and open **Setup**. Choose the budget, base price, squad sizes and timer.
 2. Add the **Teams**. Each team gets a colour, a logo, a captain, and a login for the captain.
-3. Add the **Players**, one at a time or from a CSV file. Positions are GK, RB, CB, LB, CDM, CM, CAM, RW, LW and CF.
+3. Add the **Players**, one at a time (name, position and photo) or all together from a CSV file with the headings name, position and photo. Choose the pictures (JPG, PNG or WebP) in the same form: each goes to the player whose photo column has its file name, or to the player it is named after. The photo column can also hold the picture itself as base64. **Download as one file with the photos inside** makes such a file from a sheet and its pictures; don't open and save that one in Excel, which cuts long cells short. Positions are GK, RB, CB, LB, CDM, CM, CAM, RW, LW and CF.
 4. Do a practice run on the real Wi-Fi with every captain's phone. Afterwards use **Start the auction again** on Setup to erase it.
 
 ## During the auction
 
 - Show **Big screen** on the projector. It has a QR code for phones.
 - Captains log in on their phones and see **Bid** and **No**. Ask them to set their screen timeout to its longest first, because a sleeping phone shows nothing. Everyone else can watch without a login.
-- The manager chooses a position, such as CF. Only players from that position come up, in random order, until none are left. Then the manager chooses the next position.
-- With a player on screen, the manager presses **Start**. That opens bidding for every team and starts a 30-second timer.
-- Every bid sets the timer to 15 seconds. The manager can pause and resume at any time.
-- When time is up, the manager presses **Sold** or **Unsold**. Either can be undone until the next player is shown.
+- The auctioneer chooses goalkeepers, defenders (RB, CB, LB), midfielders (CDM, CM, CAM) or attackers (RW, LW, CF). Only players from that group come up, in random order, until none are left. Then the auctioneer chooses the next group.
+- With a player on screen, the auctioneer presses **Start**. That opens bidding for every team and starts a 30-second timer.
+- Every bid sets the timer to 15 seconds. The auctioneer can pause and resume at any time.
+- When time is up, the auctioneer presses **Sold** or **Unsold**. Either can be undone until the next player is shown.
 - Unsold players can come back in another round.
 
-Bids go up by 100 below 1,000, by 200 below 3,000 and by 500 from there. The site stops a team from bidding money it needs to fill its smallest allowed squad.
+Bids go up by 20 below 200, by 40 from 200, by 60 from 400, by 80 from 600 and by 100 from 800. The first bid is one step above the base price: with a base price of 100, bids go 120, 140, 160, 180, 200, 240 and so on. The site stops a team from bidding money it needs to fill its smallest allowed squad. Under the Bid button, captains see the next bid after theirs, what they would have left, and their limit for that player. Below that is their six-player lineup: one goalkeeper, two defenders, two midfielders, and one attacker, with what is still missing and how many are left to buy.
 
 | Key | Action |
 | --- | --- |

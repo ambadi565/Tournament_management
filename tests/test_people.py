@@ -66,7 +66,7 @@ def test_csv_from_excel():
         "Vishnu Raj,goalkeeper,,,,\r\n"
         "Arjun Nair,Forward,St Mary's,9,300,12\r\n"
     )
-    added, problems = players.import_csv(text)
+    added, _, problems = players.import_csv(text)
     assert added == 2
     assert problems == [
         "Row 4: position must be one of GK, RB, CB, LB, CDM, CM, CAM, RW, LW, CF",
@@ -78,7 +78,7 @@ def test_csv_from_excel():
 
 
 def test_csv_other_shapes():
-    assert players.import_csv("name;position\nA;Forward\n") == (1, [])
+    assert players.import_csv("name;position\nA;Forward\n") == (1, 0, [])
     assert players.import_csv("player,role\nB,Forward\n")[0] == 0
     assert players.import_csv("")[0] == 0
 

@@ -32,23 +32,32 @@ def log_bid(*bids: Any, **details: Any) -> None:
 
 
 def step(amount: int) -> int:
-    """Return how much the price goes up by after a bid of this amount."""
+    """Return how much the price goes up by: small steps first, bigger ones once a player is expensive."""
     # [Concept: Control] if/elif/else
-    if amount < 1000:
-        return 100
-    elif amount < 3000:
-        return 200
+    if amount < 200:
+        return 20
+    elif amount < 400:
+        return 40
+    elif amount < 600:
+        return 60
+    elif amount < 800:
+        return 80
     else:
-        return 500
+        return 100
+
+
+def first_bid(base_price: int) -> int:
+    """Return the first bid for a player: one step above the base price."""
+    return base_price + step(base_price)
 
 
 def max_bid(purse: int, size: int, min_squad: int, max_squad: int, base_price: int) -> int:
-    """Return the most a team can pay now and still fill its smallest squad at base price."""
+    """Return the most a team can pay now and still fill its smallest squad with single first bids."""
     if size >= max_squad:
         return 0
     # [Concept: Operators] Arithmetic on the money kept back for empty places
     still_needed = max(0, min_squad - size - 1)
-    return max(0, purse - base_price * still_needed)
+    return max(0, purse - first_bid(base_price) * still_needed)
 
 
 # --- Reading the current situation ---
@@ -181,7 +190,7 @@ def place_bid(team_id: int, player_id: int, amount: int, now: Optional[float] = 
         if last is not None and last["team_id"] == team_id:
             return False, "You already have the highest bid."
         base = cur.execute("SELECT base_price FROM players WHERE id = ?;", (player_id,)).fetchone()["base_price"]
-        if amount != (last["amount"] + step(last["amount"]) if last else base):
+        if amount != (last["amount"] + step(last["amount"]) if last else first_bid(base)):
             return False, "Someone bid first. Check the new price."
         rules = _settings(cur)
         limit = max_bid(team["purse"], team["size"], rules["min_squad"], rules["max_squad"], rules["base_price"])
@@ -301,7 +310,7 @@ def undo_sale(player_id: int, now: Optional[float] = None) -> Result:
 
 
 def show_next(expected_player_id: Optional[int], position: Optional[str] = None) -> Result:
-    """Draw a random waiting player who plays in the chosen position, with bidding closed.
+    """Draw a random waiting player from the chosen group, such as Defender, with bidding closed.
 
     Without a new `position`, the current one goes on. Once nobody is left in it,
     the auction waits for the auctioneer to choose another.
@@ -318,10 +327,12 @@ def show_next(expected_player_id: Optional[int], position: Optional[str] = None)
         if cur.execute("SELECT COUNT(*) FROM teams;").fetchone()[0] < 2:
             return False, "Add at least 2 teams first."
         chosen = position or auction["position"]
-        if chosen not in db.POSITIONS:
+        places = next((places for name, _, _, places in db.GROUPS if name == chosen), None)
+        if places is None:
             return False, "Choose a position first."
         rows = cur.execute(
-            "SELECT id, name FROM players WHERE status = 'waiting' AND position = ?;", (chosen,)
+            f"SELECT id, name FROM players WHERE status = 'waiting' AND position IN ({', '.join('?' * len(places))});",
+            places,
         ).fetchall()
         if not rows and (position or auction["player_id"] is None):
             return False, f"No {chosen.lower()} is waiting. Choose another position."
@@ -392,7 +403,7 @@ def _player_view(row: sqlite3.Row) -> dict[str, Any]:
         else [["Goals", row["goals"]], ["Assists", row["assists"]]]
     )
     view = {k: row[k] for k in ("id", "name", "position", "college", "jersey", "photo", "base_price")}
-    return {**view, "code": db.POSITIONS[row["position"]], "stats": stats}
+    return {**view, "code": db.POSITIONS[row["position"]], "stats": stats if any(value for _, value in stats) else []}
 
 
 def _build(cur: sqlite3.Cursor) -> dict[str, Any]:
@@ -403,13 +414,19 @@ def _build(cur: sqlite3.Cursor) -> dict[str, Any]:
     price = last["amount"] if last else None
     next_bid = None
     if player is not None and auction["state"] in OPEN:
-        next_bid = price + step(price) if last else player["base_price"]
+        next_bid = price + step(price) if last else first_bid(player["base_price"])
+    # Who already has whom, and who can still be bought, for the lineup guide
+    has = {
+        (r["team_id"], r["position"]): r["n"]
+        for r in cur.execute("SELECT team_id, position, COUNT(*) AS n FROM players GROUP BY team_id, position;")
+    }
     teams = []
     for t in cur.execute(
         "SELECT *, (SELECT COUNT(*) FROM players WHERE team_id = teams.id) AS size FROM teams ORDER BY id;"
     ):
         team = {k: t[k] for k in ("id", "name", "colour", "logo", "purse", "size")}
         team["max_bid"] = max_bid(t["purse"], t["size"], rules["min_squad"], rules["max_squad"], rules["base_price"])
+        team["has"] = [sum(has.get((t["id"], p), 0) for p in places) for _, _, _, places in db.GROUPS]
         team["full"] = t["size"] >= rules["max_squad"]
         teams.append(team)
     # How many are still to come in each position, without the player being shown
@@ -430,6 +447,12 @@ def _build(cur: sqlite3.Cursor) -> dict[str, Any]:
         "price": price,
         "leader_id": last["team_id"] if last else None,
         "next_bid": next_bid,
+        "bid_after": next_bid + step(next_bid) if next_bid else None,
+        "min_squad": rules["min_squad"],
+        "lineup": [
+            {"name": name, "need": need, "positions": places, "left": sum(has.get((None, p), 0) for p in places)}
+            for name, _, need, places in db.GROUPS
+        ],
         "total_ms": _full_time(cur, auction["player_id"]) * 1000,
         "ends_at": auction["ends_at"],
         "paused_ms": auction["paused_ms"],
@@ -438,7 +461,8 @@ def _build(cur: sqlite3.Cursor) -> dict[str, Any]:
         "passes": [r["team_id"] for r in cur.execute("SELECT team_id FROM passes WHERE player_id = ?;", (auction["player_id"],))],
         "position": auction["position"],
         "positions": [
-            {"name": name, "code": code, "waiting": left[name]} for name, code in db.POSITIONS.items() if name in left
+            {"name": name, "code": code, "waiting": sum(left.get(p, 0) for p in places)}
+            for name, code, _, places in db.GROUPS if any(p in left for p in places)
         ],
         "just_sold": [dict(r) for r in cur.execute(sold)],
     }

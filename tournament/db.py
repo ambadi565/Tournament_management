@@ -28,6 +28,14 @@ POSITIONS: dict[str, str] = {
     "Centre forward": "CF",
 }
 
+# The auction goes group by group. Six play: each group's name, code, places in the six, and positions.
+GROUPS: list[tuple[str, str, int, tuple[str, ...]]] = [
+    ("Goalkeeper", "GK", 1, ("Goalkeeper",)),
+    ("Defender", "DEF", 2, ("Right back", "Centre back", "Left back")),
+    ("Midfielder", "MID", 2, ("Defensive midfielder", "Central midfielder", "Attacking midfielder")),
+    ("Attacker", "ATT", 1, ("Right winger", "Left winger", "Centre forward")),
+]
+
 # Wakes the pages that are waiting for the next change.
 _changed = threading.Condition()
 

@@ -25,7 +25,7 @@ COLLEGES = ["City College", "Hill College", "St Mary's", "Lake View Institute"]
 
 
 def seed_data() -> None:
-    """Add 6 teams with captains, 40 players and a manager. Never touches real data."""
+    """Add 6 teams with captains, 40 players and an auctioneer. Never touches real data."""
     db.init_db()
     if teams.all_teams() or players.all_players():
         raise SystemExit("This database already has teams or players, so nothing was added.")
@@ -34,8 +34,8 @@ def seed_data() -> None:
     logins: list[tuple[str, str]] = []
     if not auth.has_admin():
         password = secrets.token_hex(4)
-        auth.create_user("manager", password, "admin")
-        logins.append(("manager", password))
+        auth.create_user("auctioneer", password, "admin")
+        logins.append(("auctioneer", password))
     for name, colour, captain, position in TEAMS:
         username, password = captain.split()[0].lower(), secrets.token_hex(4)
         team_id, message = teams.create(name, colour, {"name": captain, "position": position}, username, password)

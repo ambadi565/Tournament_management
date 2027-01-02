@@ -39,7 +39,7 @@ def test_seed_fills_an_empty_database_once(capsys):
     seed.seed_data()
     out = capsys.readouterr().out
     assert len(teams.all_teams()) == 6 and len(players.all_players("waiting")) == 40
-    username, password = re.search(r"(manager)\s+(\w+)", out).groups()
+    username, password = re.search(r"(auctioneer)\s+(\w+)", out).groups()
     assert auth.check_login(username, password)
     try:
         seed.seed_data()

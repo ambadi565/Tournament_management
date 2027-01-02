@@ -13,7 +13,7 @@ import players
 def lead(league, *bids):
     """Start the first player and place bids as (team, amount)."""
     player = league["players"][0]
-    auction.show_next(None, "Centre forward")
+    auction.show_next(None, "Attacker")
     auction.start_timer(player)
     for team, amount in bids:
         assert auction.place_bid(league[team], player, amount)[0]
@@ -21,17 +21,17 @@ def lead(league, *bids):
 
 
 def test_undo_never_removes_a_bid_the_manager_has_not_seen(league):
-    player = lead(league, ("A", 200), ("B", 300))
-    done, _ = auction.undo_bid(player, amount=200)
-    assert not done and auction.state()["price"] == 300
-    assert auction.undo_bid(player, amount=300)[0] and auction.state()["price"] == 200
+    player = lead(league, ("A", 240), ("B", 280))
+    done, _ = auction.undo_bid(player, amount=240)
+    assert not done and auction.state()["price"] == 280
+    assert auction.undo_bid(player, amount=280)[0] and auction.state()["price"] == 240
 
 
 def test_undo_button_must_say_which_bid(league, web):
-    player = lead(league, ("A", 200))
+    player = lead(league, ("A", 240))
     boss = web("boss")
     assert boss.post("/api/manager/undo", json={"player_id": player}).status_code == 400
-    assert boss.post("/api/manager/undo", json={"player_id": player, "amount": 200}).status_code == 200
+    assert boss.post("/api/manager/undo", json={"player_id": player, "amount": 240}).status_code == 200
 
 
 def test_new_password_logs_out_other_devices(web):
@@ -39,7 +39,7 @@ def test_new_password_logs_out_other_devices(web):
     assert phone.get("/bid").status_code == 200
     assert auth.set_password("captain-A", "brand-new-pass")
     assert phone.get("/bid").status_code == 302
-    assert phone.post("/api/bid", json={"player_id": 1, "amount": 200}).status_code == 401
+    assert phone.post("/api/bid", json={"player_id": 1, "amount": 240}).status_code == 401
 
 
 def test_too_many_visitors_leave_room_for_captains(web, monkeypatch):
@@ -64,14 +64,14 @@ def test_too_many_visitors_leave_room_for_captains(web, monkeypatch):
 
 
 def test_csv_accepts_numbers_as_spreadsheets_write_them(fresh_db):
-    added, problems = players.import_csv('name,position,base_price,jersey\nAsha,Forward,"1,000",7.0\nBinu,Forward,2.5,1\n')
+    added, _, problems = players.import_csv('name,position,base_price,jersey\nAsha,Forward,"1,000",7.0\nBinu,Forward,2.5,1\n')
     assert added == 1 and len(problems) == 1
     row = players.all_players()[0]
     assert (row["base_price"], row["jersey"]) == (1000, 7)
 
 
 def test_broken_csv_is_explained(fresh_db):
-    added, problems = players.import_csv('name,position\n"Asha,Forward\n' + "x" * 200_000)
+    added, _, problems = players.import_csv('name,position\n"Asha,Forward\n' + "x" * 200_000)
     assert added == 0 and problems
 
 

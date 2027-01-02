@@ -28,6 +28,9 @@ import uploads
 from api import api
 from decorators import web_admin_only, web_captain_only, web_user
 
+# A whole squad list with its photos. Cloudflare's public link stops at 100 MB.
+IMPORT_BYTES: int = 95 * 1024 * 1024
+
 
 def secret_key() -> str:
     """Return the key that signs login cookies, creating one on the first run."""
@@ -104,7 +107,7 @@ def not_found(_: Exception) -> tuple[str, int]:
 @app.errorhandler(413)
 def too_big(_: Exception) -> tuple[str, int]:
     """Explain an upload that is too large."""
-    return render_template("error.html", title="That file is too big", text="Choose a picture smaller than 5 MB."), 413
+    return render_template("error.html", title="That file is too big", text="Choose pictures smaller than 5 MB. If you are adding many players, add the photos in two or three groups."), 413
 
 
 def report(ok: bool, message: str) -> None:
@@ -135,7 +138,7 @@ def index() -> Any:
 
 @app.route("/login", methods=["GET", "POST"])
 def login() -> Any:
-    """Log in the manager or a captain."""
+    """Log in the auctioneer or a captain."""
     if request.method == "POST":
         username = request.form.get("username", "")
         if not auth.may_try(request.remote_addr, username):
@@ -267,40 +270,89 @@ def player_list() -> Any:
         if player_id is not None:
             return redirect(url_for("player_list"))
         uploads.remove(photo)
+    return players_page(request.form.to_dict(), []), 400 if request.method == "POST" else 200
+
+
+def sheet_text() -> Optional[str]:
+    """Return the text of the chosen CSV file, or None if none was chosen."""
+    file = request.files.get("file")
+    if file is None or not file.filename:
+        return None
+    raw = file.read()
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="replace")  # what older versions of Excel save
+
+
+def chosen_pictures() -> tuple[dict[str, bytes], list[str]]:
+    """Return the chosen player photos by file name, and what was wrong with the others."""
+    pictures: dict[str, bytes] = {}
+    problems = []
+    for file in request.files.getlist("photos"):
+        if not file.filename:
+            continue
+        content = file.stream.read(uploads.MAX_BYTES + 1)
+        if len(content) > uploads.MAX_BYTES or uploads.extension_of(content) is None:
+            problems.append(f"{file.filename} wasn't used. Pictures must be JPG, PNG or WebP, and smaller than 5 MB")
+        elif file.filename in pictures:
+            problems.append(f"{file.filename} was chosen twice. Only the first was used")
+        else:
+            pictures[file.filename] = content
+    return pictures, problems
+
+
+def players_page(form: dict[str, Any], problems: list[str]) -> str:
+    """Draw the list of players with the forms for adding more."""
     everyone = [p for p in players.all_players() if p["status"] != "captain"]
-    page = render_template("players.html", players=everyone, form=request.form.to_dict(), problems=[])
-    return page, 400 if request.method == "POST" else 200
+    return render_template("players.html", players=everyone, form=form, problems=problems)
 
 
 @app.post("/players/import")
 @web_admin_only
 def player_import() -> Any:
-    """Add players from a CSV file."""
-    file = request.files.get("file")
-    if file is None or not file.filename:
+    """Add players from a CSV file, with their photos."""
+    request.max_content_length = IMPORT_BYTES
+    text, (pictures, problems) = sheet_text(), chosen_pictures()
+    photos = {name: uploads.save_bytes(content, "photo") for name, content in pictures.items()}
+    added = used = 0
+    if text is not None:
+        added, used, wrong = players.import_csv(text, photos)
+        problems = wrong + problems
+    elif not photos and not problems:
         flash("Choose a CSV file first.", "error")
-        added, problems = 0, []
-    else:
-        raw = file.read()
-        try:
-            text = raw.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            text = raw.decode("cp1252", errors="replace")  # what older versions of Excel save
-        added, problems = players.import_csv(text)
-        report(added > 0, f"{added} player{'' if added == 1 else 's'} added.")
-    everyone = [p for p in players.all_players() if p["status"] != "captain"]
-    return render_template("players.html", players=everyone, form={}, problems=problems), 200 if added else 400
+    used += players.add_photos(photos)  # pictures of players who were in the list already
+    for name, stored in photos.items():
+        uploads.remove(stored)
+        problems.append(f"{name} wasn't used, because it matches no player")
+    if text is not None or used:
+        report(added > 0 or used > 0, f"{added} player{'' if added == 1 else 's'} added"
+               + (f", {used} photo{'' if used == 1 else 's'} matched." if used else "."))
+    return players_page({}, problems), 200 if added or used else 400
+
+
+@app.post("/players/pack")
+@web_admin_only
+def player_pack() -> Any:
+    """Turn a CSV file and its photos into one CSV file that holds the photos."""
+    request.max_content_length = IMPORT_BYTES
+    text, (pictures, problems) = sheet_text(), chosen_pictures()
+    if text is None or not (pictures or problems):
+        flash("Choose the CSV file and the photos first.", "error")
+        return players_page({}, []), 400
+    packed, wrong = players.pack_csv(text, pictures)
+    if wrong or problems:
+        flash("The file wasn't made. Put these right and try again.", "error")
+        return players_page({}, wrong + problems), 400
+    return Response("\ufeff" + packed, mimetype="text/csv",  # the mark tells Excel it is UTF-8
+                    headers={"Content-Disposition": "attachment; filename=players-with-photos.csv"})
 
 
 @app.get("/players/sample.csv")
 @web_admin_only
 def player_sample() -> Any:
     """Download an example spreadsheet with the right headings."""
-    text = (
-        "name,position,college,jersey,base_price,matches,goals,assists,clean_sheets,saves\n"
-        "Example Striker,CF,City College,9,200,20,14,6,,\n"
-        "Example Keeper,GK,Hill College,1,200,18,,,7,52\n"
-    )
+    text = "name,position,photo\nExample Striker,CF,striker.jpg\nExample Keeper,GK,keeper.jpg\n"
     return Response(text, mimetype="text/csv", headers={"Content-Disposition": "attachment; filename=players-example.csv"})
 
 

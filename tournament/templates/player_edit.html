@@ -5,7 +5,7 @@
 <a class="back" href="{{ url_for('player_list') }}">All players</a>
 <h1>{{ player.name }}</h1>
 <form method="post" enctype="multipart/form-data" class="form medium">
-  {{ m.person_fields(form, price=player.status in ('waiting', 'unsold')) }}
+  {{ m.person_fields(form) }}
   <button class="btn">Save player</button>
 </form>
 {% if player.status in ('waiting', 'unsold') %}

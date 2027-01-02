@@ -56,7 +56,7 @@ def admin_only(func: Callable[..., Any]) -> Callable[..., Any]:
     @functools.wraps(func)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         if auth.current_user["role"] != "admin":
-            print("Only the auction manager can do that.")
+            print("Only the auctioneer can do that.")
             return None
         return func(*args, **kwargs)
 

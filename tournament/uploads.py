@@ -19,7 +19,7 @@ def folder() -> str:
     return path
 
 
-def _extension(content: bytes) -> Optional[str]:
+def extension_of(content: bytes) -> Optional[str]:
     """Tell the image type from its first bytes, never from its file name."""
     if content.startswith(b"\x89PNG\r\n\x1a\n"):
         return "png"
@@ -36,8 +36,12 @@ def save_image(file: FileStorage, kind: str) -> Optional[str]:
     Returns:
         str | None: The stored file name, or None if it isn't an allowed image.
     """
-    content = file.stream.read(MAX_BYTES + 1)
-    extension = _extension(content)
+    return save_bytes(file.stream.read(MAX_BYTES + 1), kind)
+
+
+def save_bytes(content: bytes, kind: str) -> Optional[str]:
+    """Store the contents of an image under a random name, or return None if it isn't allowed."""
+    extension = extension_of(content)
     if extension is None or len(content) > MAX_BYTES:
         return None
     name = f"{kind}-{secrets.token_hex(12)}.{extension}"

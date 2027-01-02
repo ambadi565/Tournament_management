@@ -1,4 +1,4 @@
-"""A practice auction on the real server: 7 captains, a manager, a big screen and 30 spectators.
+"""A practice auction on the real server: 7 captains, an auctioneer, a big screen and 30 spectators.
 
 Measures how long a bid takes to reach every waiting screen. Uses its own temporary database.
 Run: python tests/rehearsal.py   (about 20 seconds)
@@ -118,7 +118,7 @@ def run(port):
         thread.start()
     time.sleep(1)
 
-    sent, state = {}, boss.act("manager/next", player_id=None, position="Centre forward")
+    sent, state = {}, boss.act("manager/next", player_id=None, position="Attacker")
     for n in range(BIDS):
         if n % 6 == 0:
             if n:  # clear the bids rather than wait 15 seconds for a sale

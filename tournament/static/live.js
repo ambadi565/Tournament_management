@@ -57,7 +57,7 @@ function face(p, colour = "#5d606b") {
     h("text", { x: 50, y: 69, "text-anchor": "middle", fill: "#fff", "font-weight": 800, "font-size": 34 }, p.jersey === null ? "" : String(p.jersey)));
 }
 
-const stats = (p) => h("dl.stats", null, p.stats.map(([label, value]) => h("div", null, h("dt", null, label), h("dd", null, num(value)))));
+const stats = (p) => p.stats.length > 0 && h("dl.stats", null, p.stats.map(([label, value]) => h("div", null, h("dt", null, label), h("dd", null, num(value)))));
 const about = (p) => p.position + (p.college ? ", " + p.college : "");
 
 // --- Time ---
@@ -216,7 +216,7 @@ function button(label, key, cls, action, disabled) {
 
 const finished = () => !state.counts.waiting && !state.counts.unsold && state.counts.sold > 0;
 
-// One button per position that still has players waiting.
+// One button per group of positions that still has players waiting.
 const positionButtons = (except) => h("div.positions", null, state.positions.filter((x) => x.name !== except).map((x) =>
   h("button.card", { type: "button", disabled: busy || !online, onclick: () => press("next", { position: x.name }) },
     h("strong.big", null, x.code), h("span", null, h("b", null, x.name), h("span", null, `${x.waiting} waiting`)))));
@@ -242,7 +242,7 @@ function auctionPage() {
     if (over) {
       situation = s.state === "sold" ? `Sold to ${leader.name} for ${num(s.price)}` : "Unsold";
       const more = s.positions.find((x) => x.name === s.position);
-      first = button(more ? `Next ${p.code}` : s.counts.waiting ? "Choose next position" : "Finish round", "N", "", "next");
+      first = button(more ? `Next ${more.code}` : s.counts.waiting ? "Choose next position" : "Finish round", "N", "", "next");
     } else if (up) {
       situation = leader ? `Time's up. ${leader.name} win at ${num(s.price)}` : "Time's up. Nobody bid";
       first = leader ? button("Sold", "S", ".good", "sold") : button("Unsold", "U", "", "unsold");
@@ -269,7 +269,7 @@ function auctionPage() {
         over ? button("Undo result", "", ".line", "undo-sale") : button("Restart timer", "R", ".line", "restart", s.state === "ready"),
         over ? null : button("Undo bid", "Z", ".line", ["undo", { amount: s.price }], !leader)),
       over && s.positions.some((x) => x.name !== s.position) && s.positions.some((x) => x.name === s.position)
-        ? [h("p.help", null, `Or leave the other ${p.position.toLowerCase()}s for later and switch to:`), positionButtons(s.position)] : null,
+        ? [h("p.help", null, `Or leave the other ${s.position.toLowerCase()}s for later and switch to:`), positionButtons(s.position)] : null,
       over ? null : h("p.help", null, "Captains bid on their phones. If a phone stops working, click the team here to bid for them."),
       over ? null : h("div.cards", null, s.teams.map((t) => {
         const leads = t.id === s.leader_id, out = !leads && (t.full || t.max_bid < s.next_bid);
@@ -303,14 +303,39 @@ function holds() {
     h("div", null, leader && logo(leader), h("div", null, h("p", null, text), price())), clock());
 }
 const nowUp = (p) => h("div.who-now", null, face(p), h("div", null, h("h2", null, p.name), h("p", null, about(p)),
-  h("p.muted", null, p.stats.map(([label, value]) => `${label} ${num(value)}`).join(", ")), state.price !== null && h("p.muted", null, `Base price ${num(p.base_price)}`)));
+  p.stats.length > 0 && h("p.muted", null, p.stats.map(([label, value]) => `${label} ${num(value)}`).join(", ")), state.price !== null && h("p.muted", null, `Base price ${num(p.base_price)}`)));
 const between = () => h("p.empty", null, finished() ? "The auction is over." : "Waiting for the auctioneer to show a player.");
+
+// Six on the pitch: which places this team still has to fill, and who is left to buy.
+function lineup(me) {
+  return h("section.lineup", null, h("h3", null, "Your six-player lineup"), h("dl.guide", null, state.lineup.map((g, i) => {
+    const gap = Math.max(0, g.need - me.has[i]), few = gap > 0 && g.left <= 3;
+    return h("div", null, h("dt", null, `${g.name}${g.need > 1 ? "s" : ""}, ${Math.min(me.has[i], g.need)} of ${g.need}`),
+      h("dd" + (gap ? few ? ".few" : "" : ".filled"), null, gap ? `Need ${gap}, ${g.left ? (few ? "only " : "") + num(g.left) : "none"} left` : "Filled"));
+  })));
+}
+// One line about the player on stage, such as "You still need a defender".
+function advice(me, p) {
+  const i = state.lineup.findIndex((g) => g.positions.includes(p.position)), g = state.lineup[i], gap = g.need - me.has[i];
+  const name = g.name.toLowerCase();
+  return gap > 1 ? `You still need ${gap} ${name}s` : gap === 1 ? `You still need ${name === "attacker" ? "an" : "a"} ${name}` : `You have enough ${name}s already`;
+}
+
+// What a bid means for the captain's money. Always three rows, so the buttons never move.
+function moneyGuide(me, leads) {
+  const s = state, pay = leads ? s.price : s.next_bid, need = Math.max(0, s.min_squad - me.size - 1);
+  const row = (label, value) => h("div", null, h("dt", null, label), h("dd", null, value));
+  return h("dl.guide", null,
+    row(leads ? "If another team bids" : `If you bid ${num(pay)}, the next bid is`, num(leads ? s.next_bid : s.bid_after)),
+    row(`If you win at ${num(pay)}, you have left`, `${num(me.purse - pay)}${need ? ` for ${need} more` : ""}`),
+    row("Your limit for this player", num(me.max_bid)));
+}
 
 function bidPage() {
   const s = state, p = s.player, me = team(myTeam);
-  if (!me) return h("p.empty", null, "Your team was removed. Ask the auction manager.");
+  if (!me) return h("p.empty", null, "Your team was removed. Ask the auctioneer.");
   const top = h("header.me", { colour: me.colour }, logo(me), h("div", null, h("h1", null, me.name), h("p", null, `${num(me.purse)} left, ${people(me.size)}`)));
-  if (!p) return h("div.phone", null, top, between());
+  if (!p) return h("div.phone", null, top, between(), lineup(me));
 
   const leads = s.leader_id === me.id, open = s.state === "running" && !timeUp();
   let say = "", can = false;
@@ -324,14 +349,15 @@ function bidPage() {
   else if (leads) say = "You have the highest bid";
   else {
     can = open;
-    say = s.passes.includes(me.id) ? "You said no. You can still bid" : "";
+    say = s.passes.includes(me.id) ? "You said no. You can still bid" : advice(me, p);
   }
   const over = s.state === "sold" || s.state === "unsold";
   return h("div.phone", null, top, nowUp(p), holds(), h("div.act", null,
     h("p.say", { "aria-live": "polite" }, say),
     over ? null : h("button.btn.bidbtn", { type: "button", disabled: !can || busy || !online, onclick: () => bid(p.id, s.next_bid) },
       leads ? "Bid" : `Bid ${num(s.next_bid)}`),
-    over || leads ? null : h("button.btn.line.nobtn", { type: "button", disabled: s.passes.includes(me.id) || timeUp() || busy || !online, onclick: () => send("no", { player_id: p.id }) }, "No")));
+    over || leads ? null : h("button.btn.line.nobtn", { type: "button", disabled: s.passes.includes(me.id) || timeUp() || busy || !online, onclick: () => send("no", { player_id: p.id }) }, "No")),
+    over || me.full || (!leads && me.max_bid < s.next_bid) ? null : moneyGuide(me, leads), lineup(me));
 }
 
 function followPage() {

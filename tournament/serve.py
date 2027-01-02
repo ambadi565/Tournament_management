@@ -113,7 +113,7 @@ def main() -> None:
     if link:
         print("  The public link is new each time you start, so keep this window open.")
     if not auth.has_admin():
-        print("  No manager login yet. Run: python make_admin.py")
+        print("  No auctioneer login yet. Run: python make_admin.py")
     print("  Press Ctrl+C to stop.\n", flush=True)
     try:
         # Every waiting page holds one thread. api.py lets at most 100 wait, so 20 stay free for bids.

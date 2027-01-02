@@ -16,7 +16,7 @@ api = Blueprint("api", __name__, url_prefix="/api")
 WAIT_SECONDS: float = 5.0
 
 # Each waiting page occupies one of the server's 120 threads (see serve.py).
-# Visitors can never use them all, so captains and the manager always get through.
+# Visitors can never use them all, so captains and the auctioneer always get through.
 VISITOR_SLOTS = threading.BoundedSemaphore(60)
 MEMBER_SLOTS = threading.BoundedSemaphore(40)
 

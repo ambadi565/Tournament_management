@@ -89,7 +89,8 @@ def update(
         old = cur.execute("SELECT * FROM teams WHERE id = ?;", (team_id,)).fetchone()
         if old is None:
             return False, "That team no longer exists."
-        row, error = players.clean(captain, 1)
+        before = cur.execute("SELECT * FROM players WHERE team_id = ? AND status = 'captain';", (team_id,)).fetchone()
+        row, error = players.clean({**dict(before), **captain}, 1)  # keep what the form doesn't ask for
         row.pop("base_price", None)
         problem = (
             _problem(cur, team_id, name, colour, username)

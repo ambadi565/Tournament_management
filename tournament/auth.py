@@ -1,4 +1,4 @@
-"""Logins for the auction manager and the team captains."""
+"""Logins for the auctioneer and the team captains."""
 
 import getpass
 import hashlib
@@ -136,7 +136,7 @@ def forget_attempts() -> None:
 
 
 def has_admin() -> bool:
-    """Tell whether the manager's login exists yet."""
+    """Tell whether the auctioneer's login exists yet."""
     return bool(db.query("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1;"))
 
 

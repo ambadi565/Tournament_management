@@ -1,4 +1,4 @@
-"""Create the auction manager's login, or reset its password.
+"""Create the auctioneer's login, or reset its password.
 
 Run: python make_admin.py
 """
@@ -12,7 +12,7 @@ import db
 def main() -> None:
     """Ask for a username and password in the terminal."""
     db.init_db()
-    username = input("Manager username: ").strip()
+    username = input("Auctioneer username: ").strip()
     password = getpass.getpass(f"Password (at least {auth.MIN_PASSWORD} characters): ")
     if password != getpass.getpass("Password again: "):
         raise SystemExit("The passwords don't match. Nothing was saved.")
@@ -27,7 +27,7 @@ def main() -> None:
         print(f"New password saved for {username}.")
     else:
         auth.create_user(username, password, "admin")
-        print(f"Manager login created for {username}.")
+        print(f"Auctioneer login created for {username}.")
 
 
 if __name__ == "__main__":

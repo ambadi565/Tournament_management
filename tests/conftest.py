@@ -46,7 +46,7 @@ def league():
 
 @pytest.fixture
 def web(league):
-    """The website with a manager. Call it to get a client logged in as someone."""
+    """The website with an auctioneer. Call it to get a client logged in as someone."""
     import auth
     from app import app
 

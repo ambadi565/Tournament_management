@@ -4,7 +4,7 @@
 {% block content %}
 <div class="head"><h1>Players</h1><a class="btn" href="#add">Add players</a></div>
 {% if problems %}
-<div class="notice error" role="alert"><p>These rows were not added:</p><ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
+<div class="notice error" role="alert"><p>Check these:</p><ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
 {% endif %}
 {% if players %}
 {% for position, code in positions.items() %}
@@ -14,7 +14,7 @@
 <ul class="list">
   {% for p in group %}
   <li>{{ m.face(p, p.team_colour or '#5d606b') }}
-    <div class="grow"><b>{{ p.name }}</b><span>{% if p.college %}{{ p.college }}. {% endif %}{{ m.stats(p) }}</span></div>
+    <div class="grow"><b>{{ p.name }}</b><span>{{ p.position }}{% if p.college %}, {{ p.college }}{% endif %}</span></div>
     {% if p.status == 'sold' %}<span class="tag sold">{{ p.team }}, {{ '{:,}'.format(p.price) }}</span>
     {% elif p.status == 'unsold' %}<span class="tag">Unsold</span>
     {% else %}<span class="tag">Base {{ '{:,}'.format(p.base_price) }}</span>{% endif %}
@@ -27,10 +27,12 @@
 
 <div class="split" id="add">
   <section><h2>Add from a spreadsheet</h2>
-    <p>In Excel or Google Sheets, save or download the sheet as CSV. It needs the headings <b>name</b> and <b>position</b>. The others are optional. Write positions as {{ positions.values()|join(', ') }}. <a href="{{ url_for('player_sample') }}">Download an example</a>.</p>
+    <p>In Excel or Google Sheets, save or download the sheet as CSV. It needs the headings <b>name</b>, <b>position</b> and <b>photo</b>. Under photo, write the picture's file name, such as arjun.jpg, or put the picture itself as base64. If a picture is named after the player, you can leave that empty. Write positions as {{ positions.values()|join(', ') }}. <a href="{{ url_for('player_sample') }}">Download an example</a>.</p>
     <form method="post" action="{{ url_for('player_import') }}" enctype="multipart/form-data" class="form">
-      <label>CSV file<input type="file" name="file" accept=".csv,text/csv" required></label>
+      <label>CSV file<input type="file" name="file" accept=".csv,text/csv"></label>
+      <label>Photos<input type="file" name="photos" accept="image/png,image/jpeg,image/webp" multiple data-shrink><small>Choose all the pictures at once: JPG, PNG or WebP. You can also add them later, without the CSV file.</small></label>
       <button class="btn">Add players from file</button>
+      <button class="btn line" formaction="{{ url_for('player_pack') }}">Download as one file with the photos inside</button>
     </form>
   </section>
   <section><h2>Add one player</h2>

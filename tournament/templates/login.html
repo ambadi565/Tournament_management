@@ -4,14 +4,14 @@
 <div class="narrow">
   <h1>Log in</h1>
   {% if has_admin %}
-  <p class="lead-text">Captains: use the username and password the auction manager gave you.</p>
+  <p class="lead-text">Captains: use the username and password the auctioneer gave you.</p>
   <form method="post" class="form">
     <label>Username<input name="username" required autocapitalize="none" autocomplete="username" value="{{ username }}"></label>
     <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
     <button class="btn big-btn">Log in</button>
   </form>
   {% else %}
-  <p class="lead-text">The manager's login doesn't exist yet. On the computer that runs this site, run <code>python make_admin.py</code>, then reload this page.</p>
+  <p class="lead-text">The auctioneer's login doesn't exist yet. On the computer that runs this site, run <code>python make_admin.py</code>, then reload this page.</p>
   {% endif %}
 </div>
 {% endblock %}

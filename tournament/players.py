@@ -1,16 +1,24 @@
 """Footballers: adding, editing, listing and spreadsheet import."""
 
+import base64
+import binascii
 import csv
 import io
+import re
 import sqlite3
+import unicodedata
 from typing import Any, Optional
 
 import db
 import settings
+import uploads
 from decorators import admin_only, log_action, login_required, timer
 
 STATS: tuple[str, ...] = ("matches", "goals", "assists", "clean_sheets", "saves")
 FIELDS: tuple[str, ...] = ("name", "position", "college", "jersey", "base_price", *STATS)
+
+# A photo written inside the sheet is one very long cell: 5 MB becomes about 7 million letters.
+csv.field_size_limit(uploads.MAX_BYTES * 3 // 2)
 
 # [Concept: Data types] dict of codes and other words people type in spreadsheets
 SHORT_FORMS: dict[str, str] = {
@@ -95,7 +103,7 @@ def update(player_id: int, data: dict[str, Any], photo: Optional[str] = None) ->
         old = cur.execute("SELECT * FROM players WHERE id = ?;", (player_id,)).fetchone()
         if old is None:
             return False, "That player no longer exists."
-        row, error = clean(data, old["base_price"])
+        row, error = clean({**dict(old), **data}, old["base_price"])  # keep what the form doesn't ask for
         if error:
             return False, _sentence(error)
         on_stage = cur.execute("SELECT player_id FROM auction WHERE id = 1;").fetchone()["player_id"] == player_id
@@ -145,49 +153,182 @@ def all_players(status: Optional[str] = None) -> list[dict[str, Any]]:
     )
 
 
-def import_csv(text: str) -> tuple[int, list[str]]:
-    """Add players from the text of a CSV file.
+def _file_key(text: str) -> str:
+    """Reduce a file name or a player's name to what matters, so 'Arjun Nair' finds 'arjun_nair.JPG'."""
+    name = unicodedata.normalize("NFC", text).replace("\\", "/").rsplit("/", 1)[-1].lower()
+    return re.sub(r"[\s_.-]+", "", re.sub(r"\.(jpe?g|png|webp|heic|heif|gif)$", "", name.strip()))
 
-    Good rows are added even when others have mistakes.
 
-    Returns:
-        tuple[int, list[str]]: How many were added, and one message per bad row.
-    """
+def _take_photo(photos: dict[str, str], wanted: str) -> Optional[str]:
+    """Take the picture with this file name, with or without its ending, out of the chosen ones."""
+    exact = [name for name in photos if name.lower() == wanted.strip().lower()]
+    close = [name for name in photos if _file_key(wanted) and _file_key(name) == _file_key(wanted)]
+    return photos.pop((exact or close)[0]) if exact or close else None
+
+
+def _set_photo(cur: sqlite3.Cursor, player_id: int, photo: str) -> Optional[str]:
+    """Give a player a new photo and return the old one."""
+    old = cur.execute("SELECT photo FROM players WHERE id = ?;", (player_id,)).fetchone()["photo"]
+    cur.execute("UPDATE players SET photo = ? WHERE id = ?;", (photo, player_id))
+    return old
+
+
+def _read_sheet(text: str) -> tuple[list[str], list[list[str]], str]:
+    """Split a CSV file into its headings and its other rows, or say why it can't be used."""
     text = text.lstrip("\ufeff")
     first_line = text.split("\n", 1)[0]
     delimiter = max(",;\t", key=first_line.count)
     try:
-        rows = list(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter))
+        rows = list(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True))
     except csv.Error:
-        return 0, ["The file couldn't be read. Look for a quotation mark that is never closed."]
+        return [], [], "The file couldn't be read. Look for a quotation mark that is never closed."
     if not rows:
-        return 0, ["The file is empty."]
+        return [], [], "The file is empty."
     headings = ["_".join(h.strip().lower().split()) for h in rows[0]]
     if "name" not in headings or "position" not in headings:
-        return 0, ["The first row must have the headings name and position."]
+        return [], [], "The first row must have the headings name and position."
+    if headings[-1] == "photo":  # "data:image/png;base64,..." has separators of its own
+        last = len(headings) - 1
+        rows = [[*r[:last], delimiter.join(r[last:])] if r[last:last + 1] and r[last].startswith("data:") else r
+                for r in rows]
+    return headings, rows[1:], ""
+
+
+def _is_inside(cell: str) -> bool:
+    """Tell a picture written as base64 text from a file name."""
+    return cell.startswith("data:") or (len(cell) > 255 and not cell.startswith("http"))
+
+
+def _unpack(cell: str) -> Optional[str]:
+    """Store a picture written as base64 text. Returns its stored name, or None if it is damaged."""
+    try:
+        content = base64.b64decode("".join(cell.split("base64,", 1)[-1].split()), validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    return uploads.save_bytes(content, "photo")
+
+
+def pack_csv(text: str, pictures: dict[str, bytes]) -> tuple[str, list[str]]:
+    """Write the pictures into the photo column as base64, so that one file holds everything.
+
+    Returns:
+        tuple[str, list[str]]: The new CSV text, and what went wrong.
+    """
+    headings, rows, error = _read_sheet(text)
+    if error:
+        return "", [error]
+    if "photo" not in headings:
+        headings = [*headings, "photo"]
+    spot, problems, out = headings.index("photo"), [], io.StringIO()
+    names = {name: name for name in pictures}
+    writer = csv.writer(out)
+    writer.writerow(headings)
+    for number, cells in enumerate(rows, start=2):
+        if not any(cell.strip() for cell in cells):
+            continue
+        cells = [*cells, *[""] * (len(headings) - len(cells))]
+        wanted = cells[spot].strip()
+        if not _is_inside(wanted):
+            found = _take_photo(names, wanted or cells[headings.index("name")])
+            if found:
+                kind = {"jpg": "jpeg"}.get(uploads.extension_of(pictures[found]), uploads.extension_of(pictures[found]))
+                cells[spot] = f"data:image/{kind};base64,{base64.b64encode(pictures[found]).decode()}"
+            elif wanted:
+                problems.append(f"Row {number}: {wanted[:80]} wasn't among the pictures you chose")
+        writer.writerow(cells)
+    problems += [f"{name} matches no player in the file" for name in names]
+    return out.getvalue(), problems
+
+
+def add_photos(photos: dict[str, str]) -> int:
+    """Give photos named after a player to that player. Takes the ones it used out of `photos`.
+
+    Args:
+        photos: Each picture's own file name, and the name it was stored under.
+    """
+    with db.transaction() as cur:
+        by_name: dict[str, list[int]] = {}
+        for row in cur.execute("SELECT id, name FROM players;"):
+            by_name.setdefault(_file_key(row["name"]), []).append(row["id"])
+        replaced = []
+        for name in list(photos):
+            ids = by_name.pop(_file_key(name), [])
+            if len(ids) == 1:  # two players with one name: the auctioneer has to choose
+                replaced.append(_set_photo(cur, ids[0], photos.pop(name)))
+        db.touch(cur)
+    for old in replaced:
+        uploads.remove(old)
+    return len(replaced)
+
+
+def import_csv(text: str, photos: Optional[dict[str, str]] = None) -> tuple[int, int, list[str]]:
+    """Add players from the text of a CSV file.
+
+    Good rows are added even when others have mistakes. The photo column holds the
+    picture itself as base64, or its file name. If it is empty, a picture named
+    after the player is used.
+
+    Args:
+        text: The file's contents.
+        photos: Each picture's own file name, and the name it was stored under.
+            The ones that were used are taken out.
+
+    Returns:
+        tuple[int, int, list[str]]: Players added, photos used, and what went wrong.
+    """
+    photos = {} if photos is None else photos
+    with_photos = bool(photos)
+    headings, rows, unreadable = _read_sheet(text)
+    if unreadable:
+        return 0, 0, [unreadable]
 
     default_price = settings.get()["base_price"]
-    added, problems = 0, []
+    added, used, problems, without, replaced = 0, 0, [], [], []
     with db.transaction() as cur:
         known = {
-            (r["name"].lower(), r["college"].lower()) for r in cur.execute("SELECT name, college FROM players;")
+            (r["name"].lower(), r["college"].lower()): r["id"]
+            for r in cur.execute("SELECT id, name, college FROM players;")
         }
         # [Concept: Loops] enumerate, with continue for rows to skip
-        for number, cells in enumerate(rows[1:], start=2):
+        for number, cells in enumerate(rows, start=2):
             if not any(cell.strip() for cell in cells):
                 continue
-            row, error = clean(dict(zip(headings, cells)), default_price)
+            data = dict(zip(headings, cells))
+            row, error = clean(data, default_price)
             key = (row["name"].lower(), row.get("college", "").lower())
+            wanted = (data.get("photo") or "").strip()
+            inside = _is_inside(wanted)
+            photo = None
+            if not error:
+                photo = _unpack(wanted) if inside else _take_photo(photos, wanted or row["name"])
+                used += photo is not None
             if not error and key in known:
+                if photo:  # the same file again, this time with the pictures
+                    replaced.append(_set_photo(cur, known[key], photo))
+                    continue
                 error = f"{row['name']} is already in the list"
             if error:
                 problems.append(f"Row {number}: {error}")
                 continue
-            insert(cur, row)
-            known.add(key)
+            known[key] = insert(cur, row, photo=photo)
             added += 1
+            if wanted.lower().startswith(("http://", "https://")) and not photo:
+                problems.append(f"Row {number}: {row['name']} was added without a photo. Links don't work: "
+                                "download the picture and choose it with the others")
+            elif inside and not photo:
+                problems.append(f"Row {number}: {row['name']} was added without a photo. The picture in the file is "
+                                "damaged or cut short. Excel does that, so don't open and save the file there")
+            elif wanted and not photo:
+                problems.append(f"Row {number}: {row['name']} was added without a photo. "
+                                f"{wanted[:80]} wasn't among the pictures you chose")
+            elif with_photos and not photo:
+                without.append(row["name"])
         db.touch(cur)
-    return added, problems
+    for old in replaced:
+        uploads.remove(old)
+    if without:
+        problems.append(f"Added without a photo, because no picture has their name: {', '.join(without)}")
+    return added, used, problems
 
 
 # [Concept: Decorators] Stacked decorators on a command-line action
@@ -201,7 +342,5 @@ def add_player() -> None:
     data = {
         "name": input("Name: "),
         "position": input(f"Position ({'/'.join(db.POSITIONS.values())}): "),
-        "college": input("College (optional): "),
-        "base_price": input("Base price (empty for the usual one): "),
     }
     print(add(data)[1])

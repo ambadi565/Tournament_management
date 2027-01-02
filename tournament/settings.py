@@ -3,6 +3,7 @@
 from datetime import date
 from typing import Any
 
+import auction
 import db
 
 LIMITS: dict[str, tuple[str, int, int]] = {
@@ -57,8 +58,8 @@ def save(values: dict[str, Any]) -> list[str]:
         if not errors:
             if new["max_squad"] < new["min_squad"]:
                 errors.append("The largest squad can't be smaller than the smallest squad.")
-            elif new["purse"] < new["base_price"] * (new["min_squad"] - 1):
-                errors.append("The budget is too small to fill the smallest squad at base price.")
+            elif new["purse"] < auction.first_bid(new["base_price"]) * (new["min_squad"] - 1):
+                errors.append("The budget is too small to fill the smallest squad, even with single bids.")
         if db.auction_started(cur) and any(new[k] != old[k] for k in LOCKED):
             errors.append("Budget, squad sizes and base price can't change once the auction has started.")
         if errors:
